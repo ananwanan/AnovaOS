@@ -47,6 +47,7 @@ claim of a complete desktop OS or complete self-hosting.
 | M17.5 | Fixed graphical C, C++ and Rust workflows, concurrent interaction, cancellation, and publication/reboot recovery verified locally in QEMU |
 | M18.1 locally accepted | GCC/G++ 11.2.0 built from source in the guest compiled, linked and ran C and C++ programs. A separate reboot verified the compiler and seed bytes. [Build evidence](docs/en/validation/M18.1.md) |
 | M18.2 standalone LLVM component | Two guest builds of `LLVMDemangle` from the locked Rust LLVM fork produced exact library and linked fixture bytes. Compile/link failure and reboot recovery passed. |
+| M18.2 Rust stage0 | Rust 1.89.0 built the 1.90.0 `rustc_lexer` library and its three dependencies offline in AnovaOS. [Scope and evidence](docs/en/validation/M18.2.md) |
 | M18.3 base optical image | AnovaOS generated two exact UEFI/Limine ISOs from a retained guest-built kernel. Independent extraction, actual boot, publication failure, cancellation and full-disk recovery passed locally. |
 
 Evidence is recorded per stage in the [validation index](docs/en/index.md#validation).
@@ -90,9 +91,9 @@ M18 has started on `feat/m18-bootstrap`. Remote CI and physical hardware remain 
    access are implemented; see [local evidence](docs/en/validation/M16.md) and [M16.4 writes](docs/en/validation/M16.4.md).
 2. [M17 desktop](docs/en/milestones/M17_DESKTOP.md): use the monitor and the fixed C/C++/Rust recipes, then verify concurrent interaction and fault recovery.
 3. [M18 reconstruction](docs/en/milestones/M18_BOOTSTRAP.md) uses
-   `cargo xtask m18-gcc-test` for the bounded GCC build-entry profile. Continue with the
-   measured C/C++ source closure. `cargo xtask m18-llvm-test` verifies the standalone
-   LLVM demangler. Full LLVM, rustc and Cargo keep separate acceptance. The guest
+   `cargo xtask m18-gcc-test` for the GCC first stage. `cargo xtask m18-llvm-test` verifies
+   the standalone LLVM demangler. `cargo xtask m18-stage0-test` verifies the prescribed
+   Rust seed and repeats the lexer build. Full LLVM, rustc and Cargo remain open. The guest
    boot-image gate `cargo xtask m18-image-test REPORT GUEST_ELF` accepts a verified retained
    guest-built kernel and inherited tools. GUI-enabled construction remains separate.
 

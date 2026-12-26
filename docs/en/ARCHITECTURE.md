@@ -786,6 +786,11 @@ configuration, make or a new compiler's application tests. The guest image-const
 consumes an authenticated guest-built ELF and boot inputs, and keeps COM1 recovery and exact
 host inspection independent. See the [M18 contract](milestones/M18_BOOTSTRAP.md).
 
+The stage0 runner uses the existing Linux-musl launcher in a separate image. Its
+`/rs` contains only the prescribed Rust 1.89.0 tools and runtime inputs. Read-only
+`/m18-stage0` supplies the lexer and offline sources. All compiler outputs go to the
+explicit Linux work disk. The M12 image keeps its 1.90.0 tools and online entry.
+
 The Linux `pipe`/`pipe2` adapter reserves a 4 KiB stream buffer after the shared
 descriptor and pipe-slot quota checks and before publishing either endpoint.
 The buffer is released with the final pipe references. Readiness, scheduler wakeup

@@ -490,6 +490,7 @@ pub(super) fn session_observed(
             "[M16:WRITE:FAIL]",
             "[M18:GCC:FAIL]",
             "[M18:LLVM:FAIL]",
+            "[M18:STAGE0:FAIL]",
             "edit: command/save failed; buffer retained",
             "[POWER:FAIL]",
         ]

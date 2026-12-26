@@ -532,6 +532,19 @@ PTY/任务/FD 耗尽、用户复制保留、进程族清理和旧身份拒绝。
 M15 的 `bootstrap-gcc-test`、`bootstrap-rust-test`、`bootstrap-kernel-test`
 及 `bootstrap-repeat-test` 继续遵守原契约。
 
+## M18 指定 Rust 引导工具
+
+完成基础 fetch 和 doctor 检查后，在仓库根目录依次运行 `python3 ports/bootstrap/test_m18_stage0.py`
+和 `cargo xtask m18-stage0-test`。各镜像测试串行执行。首次获取 Rust 发行源码、指定的三个 musl
+归档、M11 展开库输入与 GCC 许可证源码。复用缓存前重新校验。测试独立准备 sysroot，无需先完整
+构建 M11 或 M12。一起保留 `build/m18-stage0/run-*/` 和对应的 `build/logs/m18-stage0-*`。
+离线依赖与限制见 [M18 配置](../milestones/M18_BOOTSTRAP.md)。
+
+另可在安装 musl 的 Linux x86_64 宿主运行 `python3 ports/bootstrap/m18_cargo_tree.py`。
+在归档缓存之外预留约 3 GiB 临时空间。脚本使用 stage0 `cargo tree` 离线解析默认和 `all-static`
+配置的普通依赖及构建依赖。`build/m18-stage0/cargo-tree.json` 记录所选包、合并的特性和完整
+registry 包目录大小。此命令不编译 Cargo。
+
 ## M18 独立 LLVM 库和 guest 光盘镜像
 
 `cargo xtask m18-llvm-test` 使用 M11 工具及校验锁定的 Rust 发行源码，准备独立

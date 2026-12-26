@@ -103,3 +103,17 @@ then exports, extracts and boots two matching guest-generated UEFI/Limine images
 The separate pressure/reboot sessions retain user data and the prior ISO.
 See [M18.3](../../docs/en/validation/M18.3.md) for accepted inputs and the
 host's remaining preparation and inspection work.
+
+## M18 prescribed Rust seed and lexer
+
+`cargo xtask m18-stage0-test` invokes `m18_stage0.py` for each fresh run. It verifies
+the source lock, upstream stage0 file, binary archives, GCC unwinder inputs and the
+three vendored libraries against the release and fixture locks. The guest uses the
+unmodified upstream lexer and these libraries with offline Cargo. Run
+`python3 ports/bootstrap/test_m18_stage0.py` for local rejection cases.
+See [the profile](../../docs/en/milestones/M18_BOOTSTRAP.md).
+
+`python3 ports/bootstrap/m18_cargo_tree.py` independently resolves the default and
+`all-static` Cargo normal/build graphs on a Linux x86_64 host with musl. It verifies
+selected vendor directories and writes `build/m18-stage0/cargo-tree.json`. These are
+host package inventories. Guest Cargo reconstruction remains open.

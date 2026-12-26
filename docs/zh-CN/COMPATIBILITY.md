@@ -248,3 +248,9 @@ USB 输入范围使用 QEMU `qemu-xhci`、`usb-kbd` 和相对 `usb-mouse`，独�
 设备独立状态释放以及有界回收／恢复。实测 QEMU 模型和故障范围见
 [USB 验证](validation/USB_INPUT.md)。TT 选择具有宿主测试；高速 TT 传输、低速实机、USB3 Hub、
 64 字节实机控制器上下文、LED 和任意 HID 布局仍待验证。Linux ABI 及冻结的 native/GUI 公共 ABI 不变。
+
+## M18.2 指定 Rust 工具
+
+独立 Linux-musl 配置使用官方 rustc、Cargo 1.89.0 和配套 std、rust-lld。已验证锁定的
+Rust 1.90.0 词法库离线依赖图、多线程 std 应用和直接重新链接。仍不支持 POSIX 记录锁，
+Cargo 更新缓存使用记录时会发出警告。见[实测配置](validation/M18.2.md)。

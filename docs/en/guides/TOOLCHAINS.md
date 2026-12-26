@@ -210,3 +210,8 @@ LLVM/rustc/Cargo offline closures have independent exits.
 locked LLVM fork. Guest G++ 11.2.0 and binutils compile and archive the six selected
 C++17 units and link a standalone static fixture. The independent output and reboot
 evidence is scoped to that library. See [M18.2](../validation/M18.2.md).
+
+`m18-stage0-test` checks Rust 1.90.0's own `src/stage0` against the release archive.
+It uses official 1.89.0 musl rustc, std and Cargo with the matching rust-lld, separate
+from M12. Only the lexer, three dependency libraries and test applications are compiled
+from source. See [the stage0 profile](../milestones/M18_BOOTSTRAP.md).

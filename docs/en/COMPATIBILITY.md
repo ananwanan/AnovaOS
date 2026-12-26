@@ -303,3 +303,10 @@ The tested QEMU model and fault scope are recorded in [USB validation](validatio
 TT selection has host tests; high-speed TT traffic, low-speed physical devices, USB3 hubs,
 64-byte physical controller contexts, LEDs and arbitrary HID layouts remain unverified.
 Neither the Linux ABI nor the frozen native/GUI public ABI changes.
+
+## M18.2 prescribed Rust tools
+
+The separate Linux-musl profile runs official rustc and Cargo 1.89.0, matching std and
+rust-lld. It supports the frozen offline Rust 1.90.0 lexer graph, a threaded std
+application and direct relinking. POSIX record locks remain unavailable. Cargo's
+cache bookkeeping emits a warning. See [the measured profile](validation/M18.2.md).

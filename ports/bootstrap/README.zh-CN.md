@@ -77,3 +77,14 @@ C/C++ 源码及生成器输入。
 门禁校验保留内核的来源，随后导出、提取和启动两份匹配的 guest UEFI/Limine 镜像。
 独立压力及重启会话保留用户数据与旧 ISO。已验收输入及宿主继续承担的准备和检查见
 [M18.3](../../docs/zh-CN/validation/M18.3.md)。
+
+## M18 指定 Rust 引导工具与词法分析器
+
+每次 `cargo xtask m18-stage0-test` 都在新目录调用 `m18_stage0.py`，校验源码锁、上游 stage0
+文件、二进制归档及 GCC 展开库输入，并按发行和夹具锁文件校验三个 vendor 库。guest 用离线
+Cargo 编译未修改的上游词法库和这些依赖。运行 `python3 ports/bootstrap/test_m18_stage0.py`
+验证本地拒绝场景。参阅 [M18 配置](../../docs/zh-CN/milestones/M18_BOOTSTRAP.md)。
+
+`python3 ports/bootstrap/m18_cargo_tree.py` 在有 musl 的 Linux x86_64 宿主分别解析 Cargo 默认
+和 `all-static` 的普通及构建依赖图，校验所选 vendor 目录，写入 `build/m18-stage0/cargo-tree.json`。
+该宿主包清单不代表 guest 已重建 Cargo。

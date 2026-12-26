@@ -69,6 +69,27 @@ LLVM、rustc、Cargo、标准库和链接器身份。完整 LLVM 构建需要可
 两轮构建的归档和夹具精确匹配，真实语法/链接失败及全新启动重链接后保留旧字节。宿主实测的
 最大汇编中间产物超过 1 MiB tmpfs 文件上限，编译采用 `-pipe`。
 
+### 指定的 stage0 和 Rust 词法分析器
+
+`cargo xtask m18-stage0-test` 校验 Rust 1.90.0 完整源码归档及 `src/stage0`，从中读取三个
+musl 包的 URL 和摘要。在单独的 `/rs` 放入官方 1.89.0 rustc、Cargo、std、CRT 和 rust-lld。
+宿主剥离驱动库和链接器的非必要符号，加入 M11 锁定的展开库，在 `/rs/licenses` 保留发行声明。
+继续遵守 [M11 再分发限制](../third-party/m11.md)。宿主提供既有启动器和静态 BusyBox。
+guest 无网卡，不引入 M12 工具树或预编译词法库。只读输入包含未修改的 `compiler/rustc_lexer`、
+Rust 许可证、发行锁文件，以及 `memchr` 2.7.5、`unicode-properties` 0.1.3 和 `unicode-xid` 0.2.6
+的完整 vendor 目录。校验包和各文件的摘要。仅构建库依赖图，不包含上游开发测试和 `expect-test`。
+
+使用两块独立的 64 MiB JBD2 ext4 工作盘，每盘有 16,384 个块、4,096 个 inode 和 8 MiB 日志。
+每次 q35/TCG 启动使用单 BSP、3 GiB 内存、单任务编译，限时 900 秒。rustc 存活时检查 COM1
+能否在 5 秒内响应。限制额外采样页帧为 524,288、堆 16 MiB、VFS 2,048 槽、任务 32 槽、每进程
+32 个 FD。采样不代表精确峰值 RSS。将成功分配峰值和停机用量与超级块交叉核对，执行只读 e2fsck。
+
+guest 先运行多线程 std 夹具，再由 Cargo 以 `--offline --frozen` 构建词法库和调用程序。重启后
+验证错误 Rust 源码和缺失离线依赖均被拒绝，直接用保留的词法库重新链接并执行两个调用程序。
+检查诊断、退出码和此前全部工作文件的字节。跨盘比较四个 rlib、std 夹具及两个词法程序。
+实测见 [M18.2](../validation/M18.2.md)。工具、链接器和标准库仍使用继承的二进制文件。
+完整编译器阶段还需要 bootstrap 程序及其依赖图。
+
 ## 在 guest 内构建启动镜像
 
 M18.3 首批配置使用独立检查过的保留 guest 基础内核，以及现有 UEFI/Limine 光盘引导路线。

@@ -182,3 +182,7 @@ Rust 指定 stage0 和 LLVM/rustc/Cargo 离线闭包分别验收。
 `m18-llvm-test` 已对锁定 LLVM fork 的 `LLVMDemangle` 保留单独本地验收。
 Guest G++ 11.2.0 和 binutils 编译并归档指定的六个 C++17 单元，链接独立静态夹具。
 独立产物和重启证据仅覆盖该库。见 [M18.2](../validation/M18.2.md)。
+
+`m18-stage0-test` 根据 Rust 1.90.0 发行源码校验 `src/stage0`。独立于 M12，使用官方
+1.89.0 musl rustc、std、Cargo 和匹配的 rust-lld。从源码编译的范围仅含词法库、三个依赖库
+和测试应用。见 [stage0 配置](../milestones/M18_BOOTSTRAP.md)。

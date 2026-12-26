@@ -89,6 +89,35 @@ real syntax/link failures and fresh-boot relinking. The compile uses `-pipe` bec
 assembly intermediate measured on the host exceeds the 1 MiB tmpfs file bound.
 See [M18.2 evidence](../validation/M18.2.md) for executed results and remaining Rust components.
 
+### Prescribed stage0 and the Rust lexer
+
+`cargo xtask m18-stage0-test` authenticates the complete Rust 1.90.0 source archive and
+`src/stage0` before reading the three musl package URLs and hashes. It stages the
+official 1.89.0 rustc, Cargo, std, CRT and rust-lld in a private `/rs`. The host strips
+the driver library and linker and adds the locked M11 unwinder. The distribution notices
+remain under `/rs/licenses`. Keep the [M11 redistribution limits](../third-party/m11.md).
+The host provides the existing launcher and static BusyBox. The guest has no NIC, M12
+tool tree or prebuilt lexer. Its read-only inputs include the unchanged
+`compiler/rustc_lexer`, Rust licenses, release lock and complete vendor directories for
+`memchr` 2.7.5, `unicode-properties` 0.1.3 and `unicode-xid` 0.2.6. Their package and
+file checksums must match. Only the library graph is selected. Upstream dev tests and
+`expect-test` are outside this profile.
+
+Each of two independent 64 MiB JBD2 ext4 disks has 16,384 blocks, 4,096 inodes and an
+8 MiB journal. Each q35/TCG session uses one BSP, 3 GiB RAM, one build job and a
+900-second deadline. Check COM1 within 5 seconds while rustc is live. Enforce the
+524,288 additional sampled frame ceiling, 16 MiB heap, 2,048 VFS slots, 32 task slots
+and 32 FDs per process. Sampling cannot establish exact RSS. Cross-check successful
+allocation peaks and stopped counts against the superblock, and require read-only e2fsck.
+
+The guest runs a threaded std fixture, then Cargo builds the lexer and its consumer
+with `--offline --frozen`. On reboot, reject broken Rust and a missing offline dependency,
+relink directly against the retained lexer and execute both consumers. Check diagnostic
+text, exit codes and all prior work bytes. Compare the four rlibs, std fixture and
+both lexer executables across disks. See [M18.2](../validation/M18.2.md) for results.
+The host tools, linker and standard library remain inherited binaries. A complete
+compiler stage still needs the bootstrap program and its dependency graph.
+
 ## Guest construction of the boot image
 
 The first M18.3 profile uses an independently verified retained guest-built base kernel and

@@ -743,6 +743,22 @@ See [M18](../milestones/M18_BOOTSTRAP.md) for budgets and interpretation. The M1
 `bootstrap-gcc-test`, `bootstrap-rust-test`, `bootstrap-kernel-test` and
 `bootstrap-repeat-test` commands retain their original contracts.
 
+## M18 prescribed Rust seed
+
+Run `python3 ports/bootstrap/test_m18_stage0.py` and `cargo xtask m18-stage0-test`
+from the repository root after the base fetch and doctor checks. Run image gates
+sequentially. The first run fetches the Rust release source, its three prescribed musl
+archives, the M11 unwinder input and GCC license source. Cached archives are rechecked.
+The gate prepares its own sysroot without requiring a full M11 or M12 build.
+Keep `build/m18-stage0/run-*/` with the matching `build/logs/m18-stage0-*` files.
+[The profile](../milestones/M18_BOOTSTRAP.md) describes the offline graph and limits.
+
+For the independent host-only Cargo inventory, run `python3 ports/bootstrap/m18_cargo_tree.py`
+on Linux x86_64 with musl. Allow about 3 GiB of temporary space beyond the archive cache.
+The script runs stage0 `cargo tree` offline with normal and build edges for the default
+and `all-static` features. See `build/m18-stage0/cargo-tree.json` for the selected
+packages, unified features and full registry directory sizes. It does not compile Cargo.
+
 ## M18 standalone LLVM library and guest optical image
 
 `cargo xtask m18-llvm-test` uses the M11 tools and checksum-locked Rust release source.
