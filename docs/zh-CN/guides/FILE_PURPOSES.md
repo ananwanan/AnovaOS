@@ -573,6 +573,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `docs/zh-CN/validation/M18.4.md` | 翻译重复/恢复证据及各组件限制。 |
 | `docs/assets/validation/M18_IMAGE_LOCAL.json` | 保留镜像、提取和六次启动恢复的受检记录、产物身份及原始日志。 |
 | `docs/assets/validation/M18_STAGE0_LOCAL.json` | 保留 stage0 输入、产物、资源、诊断、重启实测和独立宿主依赖图。 |
+| `docs/assets/validation/M18_CARGO_SUBSET.json` | 记录宿主平台库测试及两套依赖图声明的原生链接。 |
 | `docs/assets/validation/M18_LLVM_LOCAL.json` | 保留受检 LLVM 源码闭包、精确产物及四次启动的构建/失败/恢复日志。 |
 | `user/linux/busybox-bootstrap.config` | 选择 M18 GCC configure 专用静态 BusyBox applet。 |
 | `ports/bootstrap/m18_gcc_source.py` | 校验源码归档并只准备声明的未修改 GCC 构建入口。 |
@@ -588,7 +589,8 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `ports/bootstrap/image-build.c` | 从显式输入流式生成 guest 内有界 UEFI/Limine ISO，并控制发布。 |
 | `ports/bootstrap/test_image_build.py` | 检查镜像写入字节、独立 ISO 提取及宿主负例。 |
 | `xtask/src/m18_image.rs` | 校验保留的 guest 内核证据，独立执行镜像构建和启动检查，并保留证据。 |
-| `ports/bootstrap/m18_cargo_tree.py` | 在宿主用指定的离线引导工具解析和测量两套 Cargo musl 依赖图。 |
+| `ports/bootstrap/m18_cargo_tree.py` | 在宿主用指定的离线引导工具解析和测量两套 Cargo musl 依赖图。 可选构建 cargo-platform。 |
+| `tests/guest/m18/cargo_subset.rs` | 宿主测试平台匹配与非法配置拒绝。 |
 | `ports/bootstrap/m18_stage0.py` | 校验指定工具链并选取未修改的词法库及锁定 vendor 文件。 |
 | `ports/bootstrap/test_m18_stage0.py` | 拒绝变更的引导输入、危险成员路径、重定向目录和 vendor 漂移。 |
 | `tests/guest/m18/lexer/Cargo.toml` | 定义发行词法库的独立外部调用程序。 |

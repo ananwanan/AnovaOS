@@ -44,6 +44,7 @@ GitHub Actions 暂时**仅在推送 `main` 时运行**，关闭 PR、手动和�
 | M18.1 已本地验收 | Guest 从源码构建的 GCC/G++ 11.2.0 分别编译、链接并运行了 C 和 C++ 程序，独立重启核对了编译器及种子工具字节。[构建证据](docs/zh-CN/validation/M18.1.md) |
 | M18.2 独立 LLVM 组件 | 在 guest 内从锁定 Rust LLVM fork 构建两次 `LLVMDemangle`，归档及链接夹具逐字节相同，编译/链接失败与重启恢复通过 |
 | M18.2 Rust stage0 | Rust 1.89.0 在 AnovaOS 内离线构建 1.90.0 的 `rustc_lexer` 及三个依赖库。[范围与证据](docs/zh-CN/validation/M18.2.md) |
+| M18.2 Cargo | 宿主已离线构建并运行使用 `cargo-platform 0.3.1` 和 `serde 1.0.219` 的测试程序，客体构建待验证。 |
 | M18.3 基础光盘镜像 | AnovaOS 从保留的 guest 内核生成两份完全相同的 UEFI/Limine ISO；独立提取、真实启动、发布失败、取消及磁盘满恢复本地通过 |
 
 证据按阶段收录在[验收索引](docs/zh-CN/index.md#验收记录)，各记录明确实际运行的检查。

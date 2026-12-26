@@ -545,6 +545,8 @@ M15 的 `bootstrap-gcc-test`、`bootstrap-rust-test`、`bootstrap-kernel-test`
 配置的普通依赖及构建依赖。`build/m18-stage0/cargo-tree.json` 记录所选包、合并的特性和完整
 registry 包目录大小。此命令不编译 Cargo。
 
+`python3 ports/bootstrap/m18_cargo_tree.py --build-subset` 使用指定的 musl stage0 和原始 Cargo 工作区锁文件，结果写入 `build/m18-stage0/cargo-subset.json`。
+
 ## M18 独立 LLVM 库和 guest 光盘镜像
 
 `cargo xtask m18-llvm-test` 使用 M11 工具及校验锁定的 Rust 发行源码，准备独立

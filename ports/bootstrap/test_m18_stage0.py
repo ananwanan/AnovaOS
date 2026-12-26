@@ -100,14 +100,18 @@ class Stage0Tests(unittest.TestCase):
         for v in ("1", "2"):
             path = self.dest / ("example-" + v)
             path.mkdir()
-            (path / ".cargo-checksum.json").write_text(json.dumps({"package": v, "files": {}}))
+            manifest = path / "Cargo.toml"
+            manifest.write_text('[package]\nlinks = "example"\n')
+            files = {"Cargo.toml": stage.digest(manifest)}
+            (path / ".cargo-checksum.json").write_text(json.dumps({"package": v, "files": files}))
             lock.append({"name": "example", "version": v, "checksum": v,
                          "source": "registry+https://github.com/rust-lang/crates.io-index"})
         lines = "cargo v0.91.0 (/tmp/cargo)|default\nexample v1|a,b\nexample v2|\nexample v1|b,c (*)"
         result = graph.summarize(lines, lock, self.dest, {})
         self.assertEqual(result["packages"], 3)
         self.assertEqual(result["registry"], 2)
-        self.assertEqual(result["full_registry_directory_files"], 2)
+        self.assertEqual(result["full_registry_directory_files"], 4)
+        self.assertEqual(result["native_links"], {"example-1": "example", "example-2": "example"})
         self.assertEqual(result["features"]["example-1"], ["a", "b", "c"])
         self.assertEqual(result["features"]["example-2"], [])
 

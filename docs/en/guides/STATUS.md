@@ -8,7 +8,7 @@
 Two clean Linux-musl work disks produced identical `rustc_lexer` libraries, three
 dependency libraries and three executables with the release-prescribed 1.89.0 seed.
 Both reboots exercised syntax and offline dependency errors, retained outputs and
-relinking. The host separately resolved Cargo's default and all-static package graphs.
+relinking. The host separately resolved Cargo's default and all-static package graphs. The host built and ran an offline probe using `cargo-platform 0.3.1` and `serde 1.0.219`. Guest validation remains open.
 Full compiler, linker, std and Cargo reconstruction remain open.
 See [M18.2](../validation/M18.2.md) and [M18.4](../validation/M18.4.md).
 

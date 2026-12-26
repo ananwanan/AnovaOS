@@ -759,6 +759,8 @@ The script runs stage0 `cargo tree` offline with normal and build edges for the 
 and `all-static` features. See `build/m18-stage0/cargo-tree.json` for the selected
 packages, unified features and full registry directory sizes. It does not compile Cargo.
 
+`python3 ports/bootstrap/m18_cargo_tree.py --build-subset` uses the prescribed musl stage0 and original Cargo workspace lock. Results go to `build/m18-stage0/cargo-subset.json`.
+
 ## M18 standalone LLVM library and guest optical image
 
 `cargo xtask m18-llvm-test` uses the M11 tools and checksum-locked Rust release source.

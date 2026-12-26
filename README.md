@@ -48,6 +48,7 @@ claim of a complete desktop OS or complete self-hosting.
 | M18.1 locally accepted | GCC/G++ 11.2.0 built from source in the guest compiled, linked and ran C and C++ programs. A separate reboot verified the compiler and seed bytes. [Build evidence](docs/en/validation/M18.1.md) |
 | M18.2 standalone LLVM component | Two guest builds of `LLVMDemangle` from the locked Rust LLVM fork produced exact library and linked fixture bytes. Compile/link failure and reboot recovery passed. |
 | M18.2 Rust stage0 | Rust 1.89.0 built the 1.90.0 `rustc_lexer` library and its three dependencies offline in AnovaOS. [Scope and evidence](docs/en/validation/M18.2.md) |
+| M18.2 Cargo | The host built and ran an offline probe using `cargo-platform 0.3.1` and `serde 1.0.219`. Guest validation remains open. |
 | M18.3 base optical image | AnovaOS generated two exact UEFI/Limine ISOs from a retained guest-built kernel. Independent extraction, actual boot, publication failure, cancellation and full-disk recovery passed locally. |
 
 Evidence is recorded per stage in the [validation index](docs/en/index.md#validation).

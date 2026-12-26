@@ -117,3 +117,5 @@ See [the profile](../../docs/en/milestones/M18_BOOTSTRAP.md).
 `all-static` Cargo normal/build graphs on a Linux x86_64 host with musl. It verifies
 selected vendor directories and writes `build/m18-stage0/cargo-tree.json`. These are
 host package inventories. Guest Cargo reconstruction remains open.
+
+`python3 ports/bootstrap/m18_cargo_tree.py --build-subset` uses the prescribed musl stage0 and original Cargo workspace lock. Results go to `build/m18-stage0/cargo-subset.json`.

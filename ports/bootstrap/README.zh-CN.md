@@ -88,3 +88,5 @@ Cargo 编译未修改的上游词法库和这些依赖。运行 `python3 ports/b
 `python3 ports/bootstrap/m18_cargo_tree.py` 在有 musl 的 Linux x86_64 宿主分别解析 Cargo 默认
 和 `all-static` 的普通及构建依赖图，校验所选 vendor 目录，写入 `build/m18-stage0/cargo-tree.json`。
 该宿主包清单不代表 guest 已重建 Cargo。
+
+`python3 ports/bootstrap/m18_cargo_tree.py --build-subset` 使用指定的 musl stage0 和原始 Cargo 工作区锁文件，结果写入 `build/m18-stage0/cargo-subset.json`。
