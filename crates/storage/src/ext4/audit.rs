@@ -23,7 +23,13 @@ fn claim(bytes: &mut [u8], n: u32) -> Result<(), i64> {
 impl Ext4 {
     pub(super) fn audit_writable(&mut self) -> Result<(), i64> {
         // Bound the audit independently of the larger readonly format geometry.
-        if self.inodes > 16384 {
+        // The isolated source profile budgets 14 bytes per inode plus the block ownership bitmap.
+        let inode_limit = if cfg!(feature = "compiler-workspace") && self.journal.is_some() {
+            COMPILER_INODES
+        } else {
+            16_384
+        };
+        if self.inodes > inode_limit {
             return Err(UNSUPPORTED);
         }
         let mut owned: Vec<u8> = zeros((self.blocks as usize).div_ceil(8))?;

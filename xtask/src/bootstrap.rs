@@ -295,6 +295,14 @@ pub(super) fn session(
 }
 
 pub(super) fn resource_summary(serial: &str) -> Result<BTreeMap<String, String>> {
+    resource_summary_with_nodes(serial, 2048)
+}
+
+/// Only the isolated compiler image reserves a larger persistent directory cache.
+pub(super) fn resource_summary_with_nodes(
+    serial: &str,
+    node_limit: u64,
+) -> Result<BTreeMap<String, String>> {
     let lines: Vec<_> = serial
         .lines()
         .filter_map(|line| line.strip_prefix("[M15:RESOURCES] "))
@@ -344,7 +352,7 @@ pub(super) fn resource_summary(serial: &str) -> Result<BTreeMap<String, String>>
         || live > occupied
         || occupied > 32
         || !(3..=32).contains(&number("fd_per_process_peak"))
-        || !(1..=2048).contains(&number("vfs_node_slots_peak"))
+        || !(1..=node_limit).contains(&number("vfs_node_slots_peak"))
     {
         return Err("Inconsistent or empty M15 resource evidence".into());
     }

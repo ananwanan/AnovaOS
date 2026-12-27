@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! BSP memory ownership: checked USABLE frames, fully owned table hierarchy,
 //! guarded stacks, buddy heap, private process memory and explicitly owned coherent DMA pages.
+//! The offline compiler image reserves a larger heap in the same managed address range.
 //! Optional video access validates inherited supervisor WC mappings without creating cache aliases.
 mod lock;
 pub mod uaccess;
@@ -40,7 +41,15 @@ const STACK_BYTES: u64 = 256 * 1024;
 const STACK_TOP: u64 = STACK_BOTTOM + STACK_BYTES;
 // Keep the larger compiler metadata heap disjoint from tests and task stacks.
 const HEAP_BASE: u64 = MANAGED_BASE + 0x2000_0000;
-const HEAP_BYTES: usize = 16 * 1024 * 1024;
+// Reserve one 16 MiB buddy block for the compiler VFS. Keep room for ext4 audit tables,
+// process page metadata and temporary allocations without changing other boot profiles.
+const HEAP_BYTES: usize = if cfg!(feature = "compiler-workspace") {
+    64 * 1024 * 1024
+} else {
+    16 * 1024 * 1024
+};
+const _: () = assert!(HEAP_BYTES.is_power_of_two() && HEAP_BASE & (HEAP_BYTES as u64 - 1) == 0);
+const _: () = assert!(HEAP_BASE + HEAP_BYTES as u64 <= MANAGED_BASE + (1 << 39));
 const TEST_BASE: u64 = MANAGED_BASE + 0x80_0000;
 #[cfg(feature = "qemu-test")]
 const ROLLBACK_BASE: u64 = MANAGED_BASE + (1 << 39);
@@ -493,7 +502,7 @@ pub fn init(info: &BootInfo, early: EarlyMapper<'_>) -> u64 {
         *slot = Some(manager);
     });
     HEAP.with(|heap| {
-        // SAFETY: The complete, aligned 2 MiB virtual span is newly zeroed,
+        // SAFETY: The complete, aligned HEAP_BYTES virtual span is newly zeroed,
         // exclusively heap-owned RW/NX RAM. No allocation has occurred yet.
         unsafe {
             heap.init(HEAP_BASE as *mut u8, HEAP_BYTES)

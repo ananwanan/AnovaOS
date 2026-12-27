@@ -8,9 +8,17 @@
 Two clean Linux-musl work disks produced identical `rustc_lexer` libraries, three
 dependency libraries and three executables with the release-prescribed 1.89.0 seed.
 Both reboots exercised syntax and offline dependency errors, retained outputs and
-relinking. The host separately resolved Cargo's default and all-static package graphs. The host built and ran an offline probe using `cargo-platform 0.3.1` and `serde 1.0.219`. Guest validation remains open.
-Full compiler, linker, std and Cargo reconstruction remain open.
-See [M18.2](../validation/M18.2.md) and [M18.4](../validation/M18.4.md).
+relinking. The host resolved Cargo's default and all-static package graphs and ran
+an offline consumer of `cargo-platform 0.3.1` and `serde 1.0.219`.
+
+The new `m18-platform` command targets the guest build, serde build script and reboot
+relink. Experimental `m18-build` profiles separate preparation from execution on
+copies of an ext4 disk. They cover GCC through stage3, X86 LLVM/LLD, the Rust
+bootstrap tool, std, two rustc generations and Cargo with its native dependencies.
+The runner supports resumption, clean comparisons and publication recovery.
+Neither command nor the new component `--recovery` option has been run. Full compiler, linker, std and
+Cargo reconstruction still require independent evidence.
+See [development commands](DEVELOPMENT.md), [M18.2](../validation/M18.2.md) and [M18.4](../validation/M18.4.md).
 
 ## Desktop boot diagnostics (2026-11-22)
 

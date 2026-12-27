@@ -482,17 +482,20 @@ contracts after M16/M17, independently for each [M18 route](milestones/M18_BOOTS
 - [x] M18.1 first-stage profile: original GCC configure and `all-gcc` completed in AnovaOS.
   The guest-built GCC/G++ 11.2.0 compiled, linked and ran C and C++ on the checkpointed
   KVM path. Reboot retention passed. The independent clean TCG run reached its build
-  watchdog. Stage2/stage3 have separate acceptance. [Evidence](validation/M18.1.md)
+  watchdog. The three-stage `gcc` profile and stage2/stage3 comparison await execution. [Evidence](validation/M18.1.md)
 - [ ] M18.2: independently scope LLVM, rustc and Cargo, including working build utilities,
   offline dependency closure and inherited components. Both `LLVMDemangle` and the
-  prescribed 1.89.0 stage0 with `rustc_lexer` passed four-boot guest profiles. [Evidence](validation/M18.2.md)
+  prescribed 1.89.0 stage0 with `rustc_lexer` passed four-boot guest profiles.
+  [Experimental commands](guides/DEVELOPMENT.md) for guest Cargo platform parsing and
+  the bootstrap, std, Cargo, backend, rustc and combined `toolchain` builds await execution. [Evidence](validation/M18.2.md)
 - [x] M18.3 base profile: generate a UEFI optical image inside AnovaOS from the retained
   guest-built non-GUI kernel. Both local builds, extracted bytes, actual boot identity,
   cancellation, publication failure and storage recovery passed. [Evidence](validation/M18.3.md)
 - [ ] M18.4: repeat accepted component builds from clean workspaces and test failure/reboot
   recovery, preserving previous tools and kernels and all observed artifact differences.
   The base image, `LLVMDemangle` and `rustc_lexer` passed their respective repeat and
-  recovery scenarios. [Evidence](validation/M18.4.md)
+  recovery scenarios. The new `repeat`, `compare`, `recover` and component `--recovery`
+  routes still require execution. [Evidence](validation/M18.4.md)
 
 M18.3 may use existing guest compilers without waiting for M18.1/M18.2. If a compiler route is
 still infeasible, retain the assessment and blocker; do not mark construction accepted.

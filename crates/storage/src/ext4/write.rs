@@ -29,7 +29,7 @@ impl Ext4 {
         if device.read_only() {
             return Err(READ_ONLY);
         }
-        let mut fs = Self::mount_inner(device, true)?;
+        let mut fs = Self::mount_inner(device, true, cfg!(feature = "compiler-workspace"))?;
         fs.audit_writable()?;
         fs.cached = None;
         fs.bitmap_number = None;

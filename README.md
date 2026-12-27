@@ -48,7 +48,7 @@ claim of a complete desktop OS or complete self-hosting.
 | M18.1 locally accepted | GCC/G++ 11.2.0 built from source in the guest compiled, linked and ran C and C++ programs. A separate reboot verified the compiler and seed bytes. [Build evidence](docs/en/validation/M18.1.md) |
 | M18.2 standalone LLVM component | Two guest builds of `LLVMDemangle` from the locked Rust LLVM fork produced exact library and linked fixture bytes. Compile/link failure and reboot recovery passed. |
 | M18.2 Rust stage0 | Rust 1.89.0 built the 1.90.0 `rustc_lexer` library and its three dependencies offline in AnovaOS. [Scope and evidence](docs/en/validation/M18.2.md) |
-| M18.2 Cargo | The host built and ran an offline probe using `cargo-platform 0.3.1` and `serde 1.0.219`. Guest validation remains open. |
+| M18.2 Cargo | The host ran an offline `cargo-platform 0.3.1` and `serde 1.0.219` consumer. The guest build and reboot recipe `cargo xtask m18-platform` is untested. |
 | M18.3 base optical image | AnovaOS generated two exact UEFI/Limine ISOs from a retained guest-built kernel. Independent extraction, actual boot, publication failure, cancellation and full-disk recovery passed locally. |
 
 Evidence is recorded per stage in the [validation index](docs/en/index.md#validation).
@@ -94,8 +94,11 @@ M18 has started on `feat/m18-bootstrap`. Remote CI and physical hardware remain 
 3. [M18 reconstruction](docs/en/milestones/M18_BOOTSTRAP.md) uses
    `cargo xtask m18-gcc-test` for the GCC first stage. `cargo xtask m18-llvm-test` verifies
    the standalone LLVM demangler. `cargo xtask m18-stage0-test` verifies the prescribed
-   Rust seed and repeats the lexer build. Full LLVM, rustc and Cargo remain open. The guest
-   boot-image gate `cargo xtask m18-image-test REPORT GUEST_ELF` accepts a verified retained
+   Rust seed and repeats the lexer build. Experimental `cargo xtask m18-build` recipes
+   cover three-stage GCC, X86 LLVM and LLD, the Rust bootstrap tool, std, two rustc
+   generations and Cargo. Clean repeats, checkpoint resumption and publication recovery
+   are implemented. These new paths have yet to run. See the [developer guide](docs/en/guides/DEVELOPMENT.md).
+   The guest boot-image gate `cargo xtask m18-image-test REPORT GUEST_ELF` accepts a verified retained
    guest-built kernel and inherited tools. GUI-enabled construction remains separate.
 
 Preserve prior runtime, storage, GUI and M15 reconstruction gates. Native `std`,

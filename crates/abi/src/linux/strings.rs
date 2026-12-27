@@ -34,16 +34,23 @@ pub fn read_c_string<const N: usize>(
 }
 
 /// Own validated argv/envp bytes while the original user mappings are inactive or replaced.
-pub struct StringVector {
-    bytes: [u8; EXEC_VECTOR_BYTES],
+pub struct StringVector<B = [u8; EXEC_VECTOR_BYTES]> {
+    bytes: B,
     offsets: [usize; VECTOR_LIMIT],
     lengths: [usize; VECTOR_LIMIT],
     count: usize,
 }
 impl StringVector {
     pub fn empty() -> Self {
+        Self::with_storage([0; EXEC_VECTOR_BYTES])
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> StringVector<B> {
+    /// The caller owns the storage quota. Construction stays allocation-free for native SDK users.
+    pub fn with_storage(bytes: B) -> Self {
         Self {
-            bytes: [0; EXEC_VECTOR_BYTES],
+            bytes,
             offsets: [0; VECTOR_LIMIT],
             lengths: [0; VECTOR_LIMIT],
             count: 0,
@@ -56,6 +63,7 @@ impl StringVector {
     ) -> Result<(), i64> {
         self.count = 0;
         self.lengths.fill(0);
+        let bytes = self.bytes.as_mut();
         let mut used = 0_usize;
         let mut string = [0; EXEC_STRING_BYTES + 1];
         for index in 0..=VECTOR_LIMIT {
@@ -73,9 +81,9 @@ impl StringVector {
                 .map_err(|error| if error == ENAMETOOLONG { E2BIG } else { error })?;
             let end = used
                 .checked_add(length)
-                .filter(|end| *end <= self.bytes.len())
+                .filter(|end| *end <= bytes.len())
                 .ok_or(E2BIG)?;
-            self.bytes[used..end].copy_from_slice(&string[..length]);
+            bytes[used..end].copy_from_slice(&string[..length]);
             self.offsets[index] = used;
             self.lengths[index] = length;
             used = end;
@@ -93,7 +101,8 @@ impl StringVector {
         core::array::from_fn(|index| {
             // Only read() sets lengths, after validating both UTF-8 and the bound.
             core::str::from_utf8(
-                &self.bytes[self.offsets[index]..self.offsets[index] + self.lengths[index]],
+                &self.bytes.as_ref()
+                    [self.offsets[index]..self.offsets[index] + self.lengths[index]],
             )
             .expect("Previously validated Linux string")
         })

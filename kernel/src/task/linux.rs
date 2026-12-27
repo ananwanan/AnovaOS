@@ -21,6 +21,15 @@ use anova_abi::linux::{
 };
 use anova_vfs::ExecutableSource;
 
+// Large Cargo graphs carry hundreds of --extern paths. Keep their storage off the BSP stack.
+#[cfg(feature = "compiler-workspace")]
+fn compiler_vector() -> Result<StringVector<alloc::vec::Vec<u8>>, i64> {
+    let mut storage = alloc::vec::Vec::new();
+    storage.try_reserve_exact(64 * 1024).map_err(|_| -12)?;
+    storage.resize(64 * 1024, 0);
+    Ok(StringVector::with_storage(storage))
+}
+
 fn load_errno(error: loader::LoadError) -> i64 {
     match error {
         loader::LoadError::Memory(_) => -12,
@@ -382,9 +391,13 @@ impl Kernel {
     fn linux_exec(&mut self, i: usize, f: &TrapFrame) -> Result<(), i64> {
         let space = &self.process(i).image.as_ref().unwrap().space;
         let mut name = [0; anova_vfs::PATH_BYTES + 1];
+        #[cfg(feature = "compiler-workspace")]
+        let (mut arguments, mut environment) = (compiler_vector()?, compiler_vector()?);
+        #[cfg(not(feature = "compiler-workspace"))]
         let mut arguments = StringVector::empty();
+        #[cfg(not(feature = "compiler-workspace"))]
         let mut environment = StringVector::empty();
-        // Keep large argument buffers in this frame; the active-root closure returns only a length.
+        // Reserve both vectors before activating the caller's mappings.
         let n = space.with_active(|| -> Result<_, i64> {
             let mut copy = |at, output: &mut [u8]| {
                 uaccess::from_user(space, UserAddr(at), output).map_err(errno)

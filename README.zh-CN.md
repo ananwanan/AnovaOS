@@ -44,7 +44,7 @@ GitHub Actions 暂时**仅在推送 `main` 时运行**，关闭 PR、手动和�
 | M18.1 已本地验收 | Guest 从源码构建的 GCC/G++ 11.2.0 分别编译、链接并运行了 C 和 C++ 程序，独立重启核对了编译器及种子工具字节。[构建证据](docs/zh-CN/validation/M18.1.md) |
 | M18.2 独立 LLVM 组件 | 在 guest 内从锁定 Rust LLVM fork 构建两次 `LLVMDemangle`，归档及链接夹具逐字节相同，编译/链接失败与重启恢复通过 |
 | M18.2 Rust stage0 | Rust 1.89.0 在 AnovaOS 内离线构建 1.90.0 的 `rustc_lexer` 及三个依赖库。[范围与证据](docs/zh-CN/validation/M18.2.md) |
-| M18.2 Cargo | 宿主已离线构建并运行使用 `cargo-platform 0.3.1` 和 `serde 1.0.219` 的测试程序，客体构建待验证。 |
+| M18.2 Cargo | 宿主已离线运行调用 `cargo-platform 0.3.1` 与 `serde 1.0.219` 的程序。guest 构建和重启配方 `cargo xtask m18-platform` 尚未测试。 |
 | M18.3 基础光盘镜像 | AnovaOS 从保留的 guest 内核生成两份完全相同的 UEFI/Limine ISO；独立提取、真实启动、发布失败、取消及磁盘满恢复本地通过 |
 
 证据按阶段收录在[验收索引](docs/zh-CN/index.md#验收记录)，各记录明确实际运行的检查。
@@ -80,7 +80,8 @@ M17.1–M17.5 均有声明桌面配置的本地 QEMU 证据，包括实时资源
 3. [M18 重建](docs/zh-CN/milestones/M18_BOOTSTRAP.md)通过 `cargo xtask m18-gcc-test`
    验证 GCC 首阶段。`cargo xtask m18-llvm-test` 验证独立 LLVM 解码库。
    `cargo xtask m18-stage0-test` 验证指定 Rust 引导工具并重复构建词法库。
-   完整 LLVM、rustc 与 Cargo 仍需独立验收。
+   实验性 `cargo xtask m18-build` 覆盖三阶段 GCC、X86 LLVM 及 LLD、Rust 引导工具、
+   std、两代 rustc 和 Cargo，支持独立重复构建、断点续建和发布恢复。新增路径尚未运行。用法见[开发指南](docs/zh-CN/guides/DEVELOPMENT.md)。
    guest 启动镜像门禁 `cargo xtask m18-image-test REPORT GUEST_ELF` 接受已验证的保留
    guest 内核及继承工具。带 GUI 的构建另行处理。
 

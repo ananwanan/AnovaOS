@@ -547,6 +547,64 @@ registry 包目录大小。此命令不编译 Cargo。
 
 `python3 ports/bootstrap/m18_cargo_tree.py --build-subset` 使用指定的 musl stage0 和原始 Cargo 工作区锁文件，结果写入 `build/m18-stage0/cargo-subset.json`。
 
+## M18.2 guest 开发命令
+
+以下配方均为实验性实现，尚未运行。各镜像任务按顺序执行，保留每次运行目录。
+各组件范围见[构建约定](../milestones/M18_BOOTSTRAP.md)。
+
+### Cargo 平台库
+
+在安装 musl 的 Linux x86_64 宿主完成与 stage0 配置相同的基础准备后，运行
+`cargo xtask m18-platform`。宿主使用指定 Cargo 离线生成缩小的锁文件。guest 运行
+serde 构建脚本，构建 `cargo-platform`，链接并执行调用程序。第二次启动后，guest
+复用保留的库重新链接调用程序。此配置使用一块全新 64 MiB JBD2 ext4 盘、3 GiB 内存、
+单 CPU 和一个构建作业，每次启动限时 1,800 秒，首次链接调用程序时 COM1 响应上限为 5 秒。
+
+保留 `build/m18-stage0/run-N/` 和对应的 `build/logs/m18-stage0-N-platform-*` 日志。
+运行目录存放准备好的镜像、工作盘和输入说明。重新链接后，配方导出两个库、`probe`、
+`relinked` 和 `result.json`。
+
+### 组件源码构建
+
+先运行一次 `cargo xtask toolchain-build` 准备 M11 的 `/tc`。每次准备选择一个组件。
+宿主需安装锁定的镜像工具、e2fsprogs 1.47.0、Python、musl-gcc 和 GNU coreutils。
+LLVM 配置还需要 CMake 和 Ninja，准备 OpenSSL 需要 Perl 和 GNU make。
+先按[配置表](../milestones/M18_BOOTSTRAP.md)选择磁盘容量和会话时限。
+
+| `cargo xtask m18-build prepare` 的参数 | 构建目标 |
+| --- | --- |
+| `gcc` | GCC/G++ stage1 到 stage3，含 C/C++ 示例 |
+| `bootstrap` | Rust 引导程序 |
+| `std` | 使用指定编译器构建 Linux-musl 标准库 |
+| `backend` | X86 LLVM 库、TableGen、`llc`、`llvm-config` 和 LLD |
+| `rustc` | 后端、引导程序、stage0 标准库和两代编译器及配套标准库 |
+| `cargo` | 使用 1.89.0 种子及原生库构建 Cargo |
+| `toolchain` | 完成 rustc 构建后再用 stage2 构建 Cargo |
+
+例如，`cargo xtask m18-build prepare bootstrap` 在 `build/m18-build/run-N/` 生成输入、
+`work.ext4`、`anova-m18-build.iso` 和 `prepared.json`。用实际目录名替换运行和构建编号。
+
+- `cargo xtask m18-build run run-N` 从初始盘独立副本开始构建。
+- `cargo xtask m18-build run run-N attempt-M` 复制已停机的构建盘并接续原工作，保留先前的盘及日志。
+- `cargo xtask m18-build repeat run-N` 分别启动两轮干净构建，并比较发布文件。
+  `cargo xtask m18-build compare run-N attempt-A attempt-B` 比较两轮已有的干净构建，
+  将所有差异保存到 `compare-N.json`。
+- `cargo xtask m18-build recover run-N attempt-M` 复制成功盘，中断发布并保留
+  `work.interrupted.ext4` 及其 SHA-256。第二次启动使用 `work.ext4` 接续复制并运行保留的工具。
+
+保留 `attempt-M/attempt.json`、工作盘、成功时的 `outputs/artifacts.json` 及对应的
+`build/logs/` 文件。为每份副本及导出产物预留空间。仅该镜像使用 64 MiB 内核堆、
+32,768 个 VFS 槽、4,096 个归档条目和最多 262,144 个 inode 的日志型 ext4 审计。
+Linux exec 每个向量限制为 64 KiB、512 项，启动块限制为 144 KiB。
+guest 产物路径和宿主准备范围见[工具链](TOOLCHAINS.md)。
+
+### 组件发布恢复
+
+`cargo xtask m18-llvm-test`、`cargo xtask m18-stage0-test` 和 `cargo xtask m18-platform`
+可追加 `--recovery`，各用两块独立工作盘，每盘启动三次。保留 `work.built.ext4`、
+`work.interrupted.ext4`、`work.interrupt.json` 及最终盘。新增的一次启动在原有重新链接前
+中断发布并检查失败处理。不带参数时保留各自原有的启动次数。
+
 ## M18 独立 LLVM 库和 guest 光盘镜像
 
 `cargo xtask m18-llvm-test` 使用 M11 工具及校验锁定的 Rust 发行源码，准备独立

@@ -119,3 +119,17 @@ selected vendor directories and writes `build/m18-stage0/cargo-tree.json`. These
 host package inventories. Guest Cargo reconstruction remains open.
 
 `python3 ports/bootstrap/m18_cargo_tree.py --build-subset` uses the prescribed musl stage0 and original Cargo workspace lock. Results go to `build/m18-stage0/cargo-subset.json`.
+
+## Experimental M18 builds
+
+`cargo xtask m18-platform` isolates the Cargo platform and serde graph. Larger
+builds need `cargo xtask toolchain-build` first. Run `cargo xtask m18-build prepare PROFILE`
+with `gcc`, `bootstrap`, `std`, `cargo`, `backend`, `rustc` or `toolchain`.
+Use the emitted run ID with `cargo xtask m18-build run run-N [attempt-M]`.
+Keep the seed, source inventory, attempt receipts, logs and exported outputs together.
+
+`m18_build.py` stages the selected sources and recipes. The `m18_gcc`, `m18_cargo`,
+`m18_backend` and `m18_compiler` Python helpers select inputs for the matching
+guest shell scripts. `m18_recover.sh` drives failure and reuse on a private copy.
+See the [build contract](../../docs/en/milestones/M18_BOOTSTRAP.md) for budgets,
+inheritance and the unexecuted `repeat`, `compare` and `recover` commands.

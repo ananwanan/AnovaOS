@@ -478,15 +478,17 @@ M17.1 已本地验收：三语言窗口/输入、配额/任务/FD 复用、真�
 
 - [x] M18.1 首阶段配置：原版 GCC configure 和 `all-gcc` 在 AnovaOS 中完成。由 guest 构建的
   GCC/G++ 11.2.0 在检查点接续的 KVM 路径编译、链接并运行了 C 和 C++ 程序，重启保留通过。
-  独立干净 TCG 轮次触及构建 watchdog。Stage2/stage3 单独验收。[证据](validation/M18.1.md)
+  独立干净 TCG 轮次触及构建 watchdog。`gcc` 三阶段配置和 stage2/stage3 比较待执行。[证据](validation/M18.1.md)
 - [ ] M18.2：独立界定 LLVM、rustc、Cargo，包括可用构建工具、所选发行要求的 stage0 和
-  离线依赖闭包，逐项标明继承组件。`LLVMDemangle` 与指定 1.89.0 stage0 的 `rustc_lexer` 配置各通过四次 guest 启动。
+  离线依赖闭包，逐项标明继承组件。`LLVMDemangle` 与指定 1.89.0 stage0 的 `rustc_lexer`
+  配置各通过四次 guest 启动。guest Cargo 平台解析、引导工具、std、Cargo、后端、rustc 和 `toolchain`
+  构建的[实验命令](guides/DEVELOPMENT.md)均待执行。
   [证据](validation/M18.2.md)
 - [x] M18.3 基础配置：在 AnovaOS 内从保留的无 GUI guest 内核生成 UEFI 光盘镜像。两轮本地
   构建、提取字节、真实启动身份、取消、发布失败和存储恢复全部通过。[证据](validation/M18.3.md)
 - [ ] M18.4：在干净工作空间重复已验收组件构建，验证失败/重启恢复，保留旧工具、旧内核及
   所有观察到的产物差异。基础镜像、`LLVMDemangle` 和 `rustc_lexer` 各自通过了声明的重复构建和恢复检查。
-  [证据](validation/M18.4.md)
+  `repeat`、`compare`、`recover` 和组件的 `--recovery` 新路径待执行。[证据](validation/M18.4.md)
 
 M18.3 可使用现有 guest 编译器，不必等待 M18.1/M18.2。仍不可行的编译器路线保留评估与
 阻塞项，不将构建标记为通过。参见 [M15 GCC](milestones/M15_GCC.md)、

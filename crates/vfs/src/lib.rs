@@ -5,6 +5,7 @@
 //! Persistent directories stream from a backend; inactive file nodes are reclaimable under pressure.
 //! Linux exec may read an admitted persistent executable without an image-sized heap buffer.
 //! Directory/cwd identities, open files, mappings and the ABI policy are pinned within fixed quotas.
+//! Compiler kernels reserve more slots and accelerate repeated component lookups with checked hints.
 //! Linux stream pipes buffer one 4 KiB write, while native streams and packets retain smaller queues.
 //! One non-preemptible owner serializes all mutations; no hardware, locks or user pointers.
 //! Optional backend allocation accounting is exposed without I/O for diagnostic sampling.
@@ -26,8 +27,12 @@ use file_mapping::MappedFile;
 
 pub const ROOT: usize = 0;
 const PERSISTENT_ID_BASE: u64 = 1 << 32;
-// Leave room for PTY/library nodes and the independent real heap-exhaustion workload.
-pub const NODE_LIMIT: usize = 2048;
+// Host-side archive readers and the original pressure profiles keep their own budgets.
+// Only the bare-metal compiler image has a matching larger heap.
+const COMPILER_WORKSPACE: bool = cfg!(all(feature = "compiler-workspace", target_os = "none"));
+pub const NODE_LIMIT: usize = if COMPILER_WORKSPACE { 32_768 } else { 2_048 };
+const _: () = assert!(NODE_LIMIT <= u16::MAX as usize);
+const _: () = assert!(NODE_LIMIT * size_of::<Node<'static>>() <= 16 * 1024 * 1024);
 pub const OPEN_LIMIT: usize = 128;
 pub const PIPE_LIMIT: usize = 16;
 pub const PIPE_BYTES: usize = 1024;
@@ -168,7 +173,14 @@ pub struct Vfs<'a> {
     disk: Option<Box<dyn Filesystem>>,
     // This inode owns the mount-time executable ABI policy and cannot change while mounted.
     policy_node: Option<usize>,
+    #[cfg(not(feature = "compiler-workspace"))]
     linux: [bool; NODE_LIMIT],
+    #[cfg(feature = "compiler-workspace")]
+    linux: Vec<bool>,
+    #[cfg(feature = "compiler-workspace")]
+    child_hints: Vec<u16>,
+    #[cfg(feature = "compiler-workspace")]
+    vacant_hint: Option<usize>,
     pty_unlocked: [bool; 4],
     clock: u64,
     mapping_cache: bool,
@@ -181,8 +193,15 @@ fn slots<T>(n: usize, mut f: impl FnMut() -> T) -> Result<Vec<T>, i64> {
 }
 impl<'a> Vfs<'a> {
     pub fn new(archive: &'a [u8]) -> Result<Self, i64> {
+        let mut input = if COMPILER_WORKSPACE {
+            archive::Archive::new_compiler(archive)?
+        } else {
+            archive::Archive::new(archive)?
+        };
+        // A single fallible reservation avoids holding two large buddy blocks during growth.
+        let capacity = if COMPILER_WORKSPACE { NODE_LIMIT } else { 32 };
         let mut nodes = Vec::new();
-        nodes.try_reserve_exact(32).map_err(|_| NO_MEMORY)?;
+        nodes.try_reserve_exact(capacity).map_err(|_| NO_MEMORY)?;
         nodes.push(Node {
             parent: ROOT,
             name: [0; NAME_BYTES + 1],
@@ -203,12 +222,18 @@ impl<'a> Vfs<'a> {
             pipes: slots(PIPE_LIMIT, || None)?,
             disk: None,
             policy_node: None,
+            #[cfg(not(feature = "compiler-workspace"))]
             linux: [false; NODE_LIMIT],
+            #[cfg(feature = "compiler-workspace")]
+            linux: slots(NODE_LIMIT, || false)?,
+            #[cfg(feature = "compiler-workspace")]
+            child_hints: slots(2 * NODE_LIMIT, || 0)?,
+            #[cfg(feature = "compiler-workspace")]
+            vacant_hint: None,
             pty_unlocked: [false; 4],
             clock: 0,
             mapping_cache: false,
         };
-        let mut input = archive::Archive::new(archive)?;
         while let Some(entry) = input.entry()? {
             let data = match entry.kind {
                 archive::DIRECTORY => Data::Directory,
@@ -334,14 +359,22 @@ impl<'a> Vfs<'a> {
         !self.nodes[index].linked && self.nodes[index].inode.is_none() && !self.held(index)
     }
     /// Directory identities may be held as cwd outside the VFS and are never evicted.
-    fn ensure_node_slot(&mut self, protected: &[usize]) -> Result<(), i64> {
+    fn ensure_node_slot(&mut self, protected: &[usize]) -> Result<usize, i64> {
         self.collect_mappings()?;
-        if (0..self.nodes.len()).any(|i| self.reusable(i)) {
-            return Ok(());
+        // A transient output is often deleted just before another is created. Recheck any
+        // hint because it may already have been consumed. Always scan before eviction.
+        #[cfg(feature = "compiler-workspace")]
+        if let Some(i) = self.vacant_hint.filter(|&i| self.reusable(i)) {
+            return Ok(i);
+        }
+        if (!COMPILER_WORKSPACE || self.nodes.len() == NODE_LIMIT)
+            && let Some(i) = (0..self.nodes.len()).find(|&i| self.reusable(i))
+        {
+            return Ok(i);
         }
         if self.nodes.len() < NODE_LIMIT {
             self.nodes.try_reserve(1).map_err(|_| NO_MEMORY)?;
-            return Ok(());
+            return Ok(self.nodes.len());
         }
         let index = (0..self.nodes.len())
             .find(|&i| {
@@ -357,7 +390,11 @@ impl<'a> Vfs<'a> {
         self.nodes[index].inode = None;
         self.nodes[index].data = Data::Mutable(Vec::new());
         self.nodes[index].mapping = None;
-        Ok(())
+        #[cfg(feature = "compiler-workspace")]
+        {
+            self.vacant_hint = Some(index);
+        }
+        Ok(index)
     }
     fn cache_entry(
         &mut self,
@@ -643,7 +680,7 @@ impl<'a> Vfs<'a> {
         data: Data<'a>,
         mount: Mount,
     ) -> Result<usize, i64> {
-        self.ensure_node_slot(&[])?;
+        let index = self.ensure_node_slot(&[])?;
         if name.is_empty()
             || name.len() > NAME_BYTES
             || name == "."
@@ -679,37 +716,45 @@ impl<'a> Vfs<'a> {
             changed: mount.timestamp(self.clock),
             mapping: None,
         };
-        // Unlinked nodes remain alive until their final open description is closed.
-        let reusable = self.nodes.iter().enumerate().position(|(i, n)| {
-            !n.linked
-                && n.inode.is_none()
-                && !n.mapping.as_ref().is_some_and(MappedFile::active)
-                && !self
-                    .opens
-                    .iter()
-                    .flatten()
-                    .any(|o| matches!(o.target,Target::Node(id) if id == i))
-        });
-        if let Some(i) = reusable {
-            self.nodes[i] = node;
-            self.linux[i] = self.linux[parent];
-            Ok(i)
-        } else if self.nodes.len() < NODE_LIMIT {
-            self.linux[self.nodes.len()] = self.linux[parent];
+        // No operation above can allocate or unlink a node after the slot was selected.
+        self.linux[index] = self.linux[parent];
+        if index == self.nodes.len() {
             self.nodes.push(node);
-            Ok(self.nodes.len() - 1)
         } else {
-            Err(NO_SPACE)
+            self.nodes[index] = node;
         }
+        Ok(index)
     }
-    fn child(&self, parent: usize, name: &str) -> Option<usize> {
-        self.nodes
+    fn child(&mut self, parent: usize, name: &str) -> Option<usize> {
+        let matches = |node: &Node<'_>| {
+            node.linked && node.parent == parent && &node.name[..node.len] == name.as_bytes()
+        };
+        // A hint is never authoritative. Slot reuse, unlink, rename and hash collisions
+        // all fall back to a full lookup unless both parent and live name still match.
+        #[cfg(feature = "compiler-workspace")]
+        let bucket = {
+            let hash = name.bytes().fold(parent as u32, |hash, byte| {
+                (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
+            });
+            let bucket = hash as usize % self.child_hints.len();
+            let index = usize::from(self.child_hints[bucket]);
+            if index != ROOT && matches(&self.nodes[index]) {
+                return Some(index);
+            }
+            bucket
+        };
+        let found = self
+            .nodes
             .iter()
             .enumerate()
-            .find(|(i, n)| {
-                *i != ROOT && n.linked && n.parent == parent && &n.name[..n.len] == name.as_bytes()
-            })
-            .map(|(i, _)| i)
+            .skip(1)
+            .find(|(_, node)| matches(node))
+            .map(|(i, _)| i);
+        #[cfg(feature = "compiler-workspace")]
+        if let Some(index) = found {
+            self.child_hints[bucket] = index as u16;
+        }
+        found
     }
     pub fn resolve(&mut self, cwd: usize, path: &str) -> Result<usize, i64> {
         self.walk(cwd, path, 0)
@@ -1445,6 +1490,10 @@ impl<'a> Vfs<'a> {
             self.nodes[node].inode = None;
         }
         self.nodes[node].data = Data::Mutable(Vec::new());
+        #[cfg(feature = "compiler-workspace")]
+        {
+            self.vacant_hint = Some(node);
+        }
         Ok(())
     }
     /// Drop inactive maps and retry orphan reclamation after allocation failures or final unmap.
@@ -2242,19 +2291,20 @@ impl<'a> Vfs<'a> {
     /// Count live/cache entries and unreclaimed orphans once, even when multiple FDs
     /// hold the same node. Backing slots available for reuse do not count as occupied.
     pub fn occupied_nodes(&self) -> usize {
-        let mut open_nodes = [false; NODE_LIMIT];
+        // Bound scratch space to 4 KiB even for the larger compiler table.
+        let mut open_nodes = [0_u64; NODE_LIMIT.div_ceil(64)];
         for open in self.opens.iter().flatten() {
             if let Target::Node(node) = open.target {
-                open_nodes[node] = true;
+                open_nodes[node / 64] |= 1 << (node % 64);
             }
         }
         self.nodes
             .iter()
-            .zip(open_nodes)
-            .filter(|(node, open)| {
+            .enumerate()
+            .filter(|&(index, node)| {
                 node.linked
                     || node.inode.is_some()
-                    || *open
+                    || open_nodes[index / 64] & (1 << (index % 64)) != 0
                     || node.mapping.as_ref().is_some_and(MappedFile::active)
             })
             .count()

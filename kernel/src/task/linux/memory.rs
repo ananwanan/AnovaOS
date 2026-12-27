@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Map bounded anonymous/file-backed Linux VMAs and enforce mprotect, guard pages and W^X.
+//! Compiler archives stream into fresh private pages without a file-sized heap allocation.
 //! All page-table edits happen on the inactive BSP scheduler root; no mutable borrow spans usercopy.
 use super::*;
 use anova_memory::paging::Permissions;
@@ -137,7 +138,18 @@ impl Kernel {
         } else {
             None
         };
-        let data = if anonymous || file.is_some() {
+        // The descriptor pins the file for this entire non-preemptible operation. Validate
+        // its mode and offset before allocating. For fixed mappings keep the old pre-read
+        // rule so a backend error cannot destroy pages already visible to the caller.
+        let stream = cfg!(feature = "compiler-workspace")
+            && !anonymous
+            && !shared
+            && !fixed
+            && size > 1024 * 1024;
+        let data = if stream {
+            let _ = self.fs.mapping_bytes(files, f.r8, f.r9, 0).map_err(errno)?;
+            None
+        } else if anonymous || file.is_some() {
             None
         } else {
             Some(
@@ -146,7 +158,8 @@ impl Kernel {
                     .map_err(errno)?,
             )
         };
-        let image = self.process_mut(i).image.as_mut().unwrap();
+        let process = self.processes[i].as_mut().unwrap();
+        let image = process.image.as_mut().unwrap();
         if file.is_some() {
             image
                 .space
@@ -184,9 +197,45 @@ impl Kernel {
                 created.push(page);
             }
         }
-        let zero = [0; 4096];
-        for page in (start..start + size).step_by(4096) {
-            image.space.initialize(page, &zero).map_err(|_| -14)?;
+        // Newly allocated frames are zeroed, including the tail of the final file page.
+        if fixed || !cfg!(feature = "compiler-workspace") {
+            let zero = [0; 4096];
+            for page in (start..start + size).step_by(4096) {
+                image.space.initialize(page, &zero).map_err(|_| -14)?;
+            }
+        }
+        if stream {
+            let result = (|| -> Result<(), i64> {
+                let (_, _, length, _) = self
+                    .fs
+                    .descriptor_metadata(&process.files, f.r8)
+                    .map_err(errno)?;
+                let count = (length as u64).checked_sub(f.r9).ok_or(-22)?.min(size) as usize;
+                let mut chunk = [0; 16 * 1024];
+                for offset in (0..count).step_by(chunk.len()) {
+                    let take = chunk.len().min(count - offset);
+                    let bytes = &mut chunk[..take];
+                    let at = f.r9.checked_add(offset as u64).ok_or(-22)?;
+                    let n = self
+                        .fs
+                        .read_at(&process.files, f.r8, at, bytes)
+                        .map_err(errno)?;
+                    if n != take {
+                        return Err(-5);
+                    }
+                    image
+                        .space
+                        .initialize(start + offset as u64, bytes)
+                        .map_err(|_| -14)?;
+                }
+                Ok(())
+            })();
+            if let Err(error) = result {
+                for page in created.into_iter().rev() {
+                    image.space.unmap(page).map_err(|_| -12)?;
+                }
+                return Err(error);
+            }
         }
         if let Some(data) = data {
             image.space.initialize(start, &data).map_err(|_| -14)?;

@@ -90,3 +90,16 @@ Cargo 编译未修改的上游词法库和这些依赖。运行 `python3 ports/b
 该宿主包清单不代表 guest 已重建 Cargo。
 
 `python3 ports/bootstrap/m18_cargo_tree.py --build-subset` 使用指定的 musl stage0 和原始 Cargo 工作区锁文件，结果写入 `build/m18-stage0/cargo-subset.json`。
+
+## M18 实验性构建
+
+`cargo xtask m18-platform` 单独构建 Cargo 平台库和 serde。大型配置先通过
+`cargo xtask toolchain-build` 准备 M11，再运行 `cargo xtask m18-build prepare PROFILE`，
+其中配置为 `gcc`、`bootstrap`、`std`、`cargo`、`backend`、`rustc` 或 `toolchain`。
+使用输出的目录名执行 `cargo xtask m18-build run run-N [attempt-M]`。
+请一并保留初始盘、源码清单、构建记录、日志和导出产物。
+
+`m18_build.py` 准备所选源码及配方。`m18_gcc`、`m18_cargo`、`m18_backend` 和
+`m18_compiler` 四个 Python 模块为各自的 guest shell 脚本提供输入。`m18_recover.sh`
+在独立副本上触发失败并复用工具。预算、继承项和尚未执行的 `repeat`、`compare`、
+`recover` 命令见[构建约定](../../docs/zh-CN/milestones/M18_BOOTSTRAP.md)。

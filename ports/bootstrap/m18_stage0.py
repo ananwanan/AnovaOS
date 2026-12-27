@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# Prepare only the Rust release's prescribed musl stage0, lexer and offline library dependencies.
+# Prepare Rust's prescribed musl stage0 and an isolated lexer or Cargo platform source graph.
 """Authenticate all archives before selecting regular members into a fresh run directory."""
 
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -25,6 +26,10 @@ COMPONENTS = ("rustc", "rust-std", "cargo")
 DEPENDENCIES = {"memchr", "unicode-properties", "unicode-xid"}
 STAGE0_SHA = "05f9bc20d622ffeedf9c56b73fd4fb0b0a27d67b8d0c09460d01209cc2d41604"
 FIXTURE = ROOT / "tests/guest/m18/lexer"
+PLATFORM = "cargo-platform"
+# Cargo resolves serde's disabled cfg(any()) edge when generating the lock as well.
+PLATFORM_REGISTRY = ("serde-1.0.219", "serde_derive-1.0.219", "proc-macro2-1.0.95",
+                     "quote-1.0.40", "syn-2.0.104", "unicode-ident-1.0.18")
 
 
 def prescribed(data):
@@ -93,13 +98,99 @@ def inventory(path):
             if not p.is_dir() or p.is_symlink()}
 
 
-def prepare_source(dest):
+def platform_member(name):
+    cargo = "src/tools/cargo/"
+    package = "crates/cargo-platform/"
+    if name in {"src/stage0", "LICENSE-APACHE", "LICENSE-MIT"}:
+        return name
+    if name.startswith("vendor/") and name.split("/", 2)[1] in PLATFORM_REGISTRY:
+        return name
+    if not name.startswith(cargo):
+        return None
+    path = name.removeprefix(cargo)
+    if path in {"Cargo.toml", "Cargo.lock"}:
+        return "upstream/" + path
+    if path in {"LICENSE-APACHE", "LICENSE-MIT", "LICENSE-THIRD-PARTY",
+                package + "Cargo.toml", package + "README.md"} or path.startswith(package + "src/"):
+        return "platform/" + path
+    return None
+
+
+def platform_registry(path, *, projected):
+    """Require the release identities, including both inactive and active dependencies."""
+    entries = tomllib.loads(regular(path).decode())["package"]
+    local, = (p for p in entries if p["name"] == PLATFORM and "source" not in p)
+    if local["version"] != "0.3.1" or local["dependencies"] != ["serde"]:
+        raise RuntimeError("Unexpected cargo-platform release")
+    packages = {}
+    for entry in entries:
+        key = entry["name"] + "-" + entry["version"]
+        if key not in PLATFORM_REGISTRY:
+            if projected and entry is not local:
+                raise RuntimeError("Unexpected platform lock entry: " + key)
+            continue
+        if (key in packages or entry.get("source") !=
+                "registry+https://github.com/rust-lang/crates.io-index"):
+            raise RuntimeError("Unexpected platform source: " + key)
+        packages[key] = entry["checksum"]
+    if set(packages) != set(PLATFORM_REGISTRY):
+        raise RuntimeError("Incomplete cargo-platform lock")
+    return packages
+
+
+def platform_workspace(dest, rs, packages):
+    """Keep the upstream crate unchanged and narrow its enclosing virtual workspace."""
+    upstream = regular(dest / "upstream/Cargo.toml").decode()
+    workspace = tomllib.loads(upstream)["workspace"]
+    project = dest / "platform"
+    manifest = project / "Cargo.toml"
+    package = upstream[upstream.index("[workspace.package]"):upstream.index("[workspace.dependencies]")]
+    lints = upstream[upstream.index("[workspace.lints."):upstream.index("[package]")]
+    manifest.write_text(
+        '# Project Cargo workspace inheritance for just the original platform library.\n'
+        '[workspace]\nmembers = ["crates/cargo-platform"]\n'
+        f'resolver = {json.dumps(workspace["resolver"])}\n\n'
+        f'{package}[workspace.dependencies]\n'
+        f'serde = {json.dumps(workspace["dependencies"]["serde"])}\n\n{lints}')
+    inherited = tomllib.loads(regular(manifest).decode())["workspace"]
+    if any(inherited[k] != workspace[k] for k in ("package", "lints")):
+        raise RuntimeError("Cargo workspace inheritance changed")
+
+    # Use the prescribed Cargo to write the bounded lock, with no host build or network.
+    cargo, rustc = rs / "bin/cargo", rs / "bin/rustc"
+    for tool in (cargo, rustc):
+        tool.chmod(0o755)
+    env = {"PATH": os.environ["PATH"], "LD_LIBRARY_PATH": f"{rs}/lib:/lib",
+           "RUSTC": str(rustc), "CARGO_HOME": str(dest.parent.parent / "cargo-home"),
+           "CARGO_NET_OFFLINE": "true", "LC_ALL": "C"}
+    subprocess.run([cargo, "generate-lockfile", "--offline",
+                    "--config", 'source.crates-io.replace-with="vendored"',
+                    "--config", f'source.vendored.directory={json.dumps(str(dest / "vendor"))}'],
+                   cwd=project, env=env, timeout=120, check=True)
+    if platform_registry(project / "Cargo.lock", projected=True) != packages:
+        raise RuntimeError("Projected lock diverges from Cargo's release lock")
+
+
+def prepare_source(dest, profile="lexer"):
     lock = json.loads(regular(ROOT / "ports/bootstrap/rust-inputs.json"))
     if lock["version"] != "1.90.0" or lock["target"] != TARGET:
         raise RuntimeError("Unexpected Rust source release")
     record, = lock["sources"]
     directory(RUST_WORK, create=True)
     archive = cached_archive(record, False)
+    if profile == PLATFORM:
+        select(archive, record["root"], dest, platform_member, 1024 * 1024)
+        for path in ("LICENSE-APACHE", "LICENSE-MIT", "LICENSE-THIRD-PARTY",
+                     "crates/cargo-platform/Cargo.toml", "crates/cargo-platform/src/lib.rs"):
+            regular(dest / "platform" / path)
+        dependencies = platform_registry(dest / "upstream/Cargo.lock", projected=False)
+        for name, checksum in dependencies.items():
+            verify_vendor(dest / "vendor" / name, checksum)
+        return {"source": record, "stage0_sha256": STAGE0_SHA,
+                "packages": prescribed(regular(dest / "src/stage0")), "registry": dependencies,
+                "workspace": "Cargo platform library only, projected with upstream inheritance"}
+    if profile != "lexer":
+        raise RuntimeError("Unexpected stage0 component")
     dependencies = registry(regular(FIXTURE / "Cargo.lock"))
     prefixes = ("compiler/rustc_lexer/", *(f"vendor/{p}/" for p in dependencies))
     metadata = {"src/stage0", "Cargo.lock", "LICENSE-APACHE", "LICENSE-MIT"}
@@ -176,7 +267,7 @@ def prepare_unwinder(rs):
     return inputs
 
 
-def prepare(run):
+def prepare(run, profile="lexer"):
     if not re.fullmatch(r"run-[0-9]+", run):
         raise RuntimeError("Expected an existing stage0 run name")
     for path in (ROOT / "build", WORK, WORK / run):
@@ -185,9 +276,11 @@ def prepare(run):
         tree = Path(temp) / "inputs"
         rs = tree / "rs"
         source = tree / "source"
-        manifest = prepare_source(source)
+        manifest = prepare_source(source, profile)
         prepare_binaries(manifest["packages"], rs)
         manifest["unwinder"] = prepare_unwinder(rs)
+        if profile == PLATFORM:
+            platform_workspace(source, rs, manifest["registry"])
         manifest["files_sha256"] = inventory(tree)
         (tree / "INPUTS.json").write_text(json.dumps(manifest, indent=2) + "\n")
         tree.rename(WORK / run / "inputs")

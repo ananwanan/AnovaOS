@@ -590,14 +590,30 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `ports/bootstrap/test_image_build.py` | 检查镜像写入字节、独立 ISO 提取及宿主负例。 |
 | `xtask/src/m18_image.rs` | 校验保留的 guest 内核证据，独立执行镜像构建和启动检查，并保留证据。 |
 | `ports/bootstrap/m18_cargo_tree.py` | 在宿主用指定的离线引导工具解析和测量两套 Cargo musl 依赖图。 可选构建 cargo-platform。 |
-| `tests/guest/m18/cargo_subset.rs` | 宿主测试平台匹配与非法配置拒绝。 |
-| `ports/bootstrap/m18_stage0.py` | 校验指定工具链并选取未修改的词法库及锁定 vendor 文件。 |
+| `tests/guest/m18/cargo_subset.rs` | 使用宿主或 guest 构建的平台库检查目标匹配和非法配置拒绝。 |
+| `ports/bootstrap/m18_stage0.py` | 校验指定工具链，准备词法库或独立的 Cargo 平台库工作区及锁定的 vendor 依赖。 |
 | `ports/bootstrap/test_m18_stage0.py` | 拒绝变更的引导输入、危险成员路径、重定向目录和 vendor 漂移。 |
 | `tests/guest/m18/lexer/Cargo.toml` | 定义发行词法库的独立外部调用程序。 |
 | `tests/guest/m18/lexer/Cargo.lock` | 保留生成的离线夹具依赖图和三个上游 registry 校验值。 |
 | `tests/guest/m18/lexer/src/main.rs` | 检查上游词法单元类型、字节长度和错误输入标志。 |
 | `tests/guest/m18/stage0.sh` | 执行 guest 引导构建、失败测试和重启后重新链接。 |
-| `xtask/src/m18_stage0.rs` | 校验引导工具身份、guest 词法库构建、资源预算和两盘恢复字节。 |
+| `xtask/src/m18_stage0.rs` | 驱动双盘 stage0 词法库门禁以及独立的 Cargo 平台库构建和重启后重新链接。 |
+| `tests/guest/m18/platform.sh` | 离线构建 serde 和 cargo-platform，在 guest ext4 工作盘链接并复用调用程序。 |
+| `xtask/src/m18_build.rs` | 准备和运行编译器工作盘副本，将构建记录绑定到输入，支持续建、重复构建、比较和恢复。 |
+| `xtask/src/m18_artifacts.rs` | 从停机盘流式导出产物，核对格式、身份和恢复后的内容。 |
+| `xtask/src/m18_component.rs` | 保留解码库、词法库和平台库发布中断与恢复的工作盘和记录。 |
+| `user/linux/m18_guard.c` | 同步并发布候选文件，中断复制并从核验过的前缀续写。 |
+| `ports/bootstrap/m18_recover.sh` | 触发各组件对应的失败并在重启后复用保留的工具。 |
+| `ports/bootstrap/m18_gcc.py` | 选择 GCC 发行文件、算术库以及 guest 启动器和调用示例源码。 |
+| `ports/bootstrap/m18_gcc.sh` | 构建并发布三代 GCC，比较 stage2 和 stage3 的产物。 |
+| `ports/bootstrap/m18_gcc_driver.c` | 选择 guest GCC/G++ 代次并配合 M11 sysroot 和 binutils 启动。 |
+| `ports/bootstrap/m18_build.py` | 为工作盘准备所选 M18 编译器配置、继承工具和源码输入。 |
+| `ports/bootstrap/m18_compiler.py` | 准备 Rust 引导工具、标准库及编译器源码和所需的离线依赖。 |
+| `ports/bootstrap/m18_compiler.sh` | 通过 guest Cargo 构建引导工具、std、两代 rustc 及其调用程序。 |
+| `ports/bootstrap/m18_backend.py` | 通过宿主 CMake 和 Ninja 准备 X86 LLVM 配置及有序的 guest 构建命令。 |
+| `ports/bootstrap/m18_backend.sh` | 在 guest 内执行 LLVM 构建步骤，保留进度供接续构建使用。 |
+| `ports/bootstrap/m18_cargo.py` | 准备 Cargo 锁定的工作区、vendor 目录和 guest OpenSSL 构建图。 |
+| `ports/bootstrap/m18_cargo.sh` | 在 guest 内离线构建 Cargo，保留诊断并发布可执行文件。 |
 | `ports/bootstrap/m18_llvm.py` | 验证发行归档并选取审计过的独立 demangle 源码。 |
 | `tests/guest/m18/llvm_demangle.cpp` | 使用 guest 构建的 demangle 归档检查选定符号类别及无效名称。 |
 | `tests/guest/m18/llvm_demangle.sh` | 编译上游 demangle 源码，链接并运行夹具，保留原始失败。 |

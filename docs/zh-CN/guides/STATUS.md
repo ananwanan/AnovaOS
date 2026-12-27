@@ -7,8 +7,14 @@
 
 使用发行指定的 1.89.0 引导工具，两块全新 Linux-musl 工作盘生成的 `rustc_lexer`、三个依赖库和
 三个可执行文件逐项相同。两次重启均验证语法错误、缺离线依赖、产物保留和重新链接。
-宿主另行解析了 Cargo 默认和 all-static 的包依赖图。宿主已离线构建并运行使用 `cargo-platform 0.3.1` 和 `serde 1.0.219` 的测试程序，客体构建待验证。完整编译器、链接器、std 和 Cargo 源码
-重建仍待完成。见 [M18.2](../validation/M18.2.md) 和 [M18.4](../validation/M18.4.md)。
+宿主解析了 Cargo 默认和 all-static 的包依赖图，并离线运行了使用 `cargo-platform 0.3.1`
+和 `serde 1.0.219` 的程序。
+
+新增 `m18-platform` 命令用于 guest 构建、运行 serde 构建脚本和重启后重新链接。实验性
+`m18-build` 将准备和执行分开，在 ext4 副本上构建三阶段 GCC、X86 LLVM/LLD、
+Rust 引导工具、std、两代 rustc 和 Cargo 及其原生依赖，支持断点续建、干净构建比较与发布恢复。
+两条新命令和组件新增的 `--recovery` 选项均未运行。完整编译器、链接器、std 与 Cargo 源码重建仍需分别
+提供证据。见[开发命令](DEVELOPMENT.md)、[M18.2](../validation/M18.2.md) 和 [M18.4](../validation/M18.4.md)。
 
 ## 桌面启动诊断（2026-11-22）
 

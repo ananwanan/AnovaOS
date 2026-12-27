@@ -761,6 +761,73 @@ packages, unified features and full registry directory sizes. It does not compil
 
 `python3 ports/bootstrap/m18_cargo_tree.py --build-subset` uses the prescribed musl stage0 and original Cargo workspace lock. Results go to `build/m18-stage0/cargo-subset.json`.
 
+## M18.2 guest development commands
+
+The following recipes are experimental and have not been run. Keep the image jobs
+serial and retain each run directory. See the [build contract](../milestones/M18_BOOTSTRAP.md)
+for the scope of each component.
+
+### Cargo platform library
+
+On a Linux x86_64 host with musl, run `cargo xtask m18-platform` after the same base
+preparation as the stage0 profile. The host uses the prescribed Cargo to generate
+a smaller lock offline. The guest builds `cargo-platform` with serde's build script,
+links the consumer and executes it. On a second boot the guest relinks the consumer
+using the same libraries. This profile uses one fresh 64 MiB JBD2 ext4 disk, 3 GiB
+RAM, a single CPU and one build job. It allows 1,800 seconds per boot and a five-second
+COM1 response during the first consumer link.
+
+Keep `build/m18-stage0/run-N/` and the corresponding `build/logs/m18-stage0-N-platform-*`
+logs. The run directory holds the prepared image, disk and input description. The
+recipe exports both libraries, `probe`, `relinked` and `result.json` after the relink.
+
+### Component source builds
+
+Prepare M11's `/tc` with `cargo xtask toolchain-build`. The host needs the pinned
+image tools, e2fsprogs 1.47.0, Python, musl-gcc and GNU coreutils. The LLVM recipes
+also require CMake and Ninja. Cargo's OpenSSL preparation requires Perl and GNU make.
+Use the [profile table](../milestones/M18_BOOTSTRAP.md) to choose disk capacity
+and session duration before starting a build.
+
+| Argument to `cargo xtask m18-build prepare` | Requested build |
+| --- | --- |
+| `gcc` | GCC/G++ stage1 through stage3 with C/C++ consumers |
+| `bootstrap` | Rust bootstrap executable |
+| `std` | Linux-musl standard library using the prescribed compiler |
+| `backend` | X86 LLVM libraries, TableGen, `llc`, `llvm-config` and LLD |
+| `rustc` | Backend, bootstrap, stage0 std and two new compilers with matching std |
+| `cargo` | Cargo using the 1.89.0 seed and native libraries |
+| `toolchain` | The rustc graph followed by Cargo using stage2 |
+
+For example, `cargo xtask m18-build prepare bootstrap` creates
+`build/m18-build/run-N/` with the inputs, `work.ext4`, `anova-m18-build.iso` and
+`prepared.json`. Substitute actual directory names for the run and attempt IDs.
+
+- `cargo xtask m18-build run run-N` starts from a private copy of the seed.
+- `cargo xtask m18-build run run-N attempt-M` copies a stopped build and reuses
+  its work. The previous attempt and its logs are retained.
+- `cargo xtask m18-build repeat run-N` starts two independent clean builds and
+  compares their published files. `cargo xtask m18-build compare run-N attempt-A attempt-B`
+  compares two existing clean builds and saves every difference to `compare-N.json`.
+- `cargo xtask m18-build recover run-N attempt-M` copies a successful build,
+  interrupts publication and saves `work.interrupted.ext4` with its SHA-256.
+  A second boot resumes the copy and exercises the tools on `work.ext4`.
+
+Keep `attempt-M/attempt.json`, the disk, `outputs/artifacts.json` when available
+and the corresponding `build/logs/` files. Allow space for every copy and export.
+Only this image uses the compiler kernel's 64 MiB heap, 32,768 VFS slots,
+4,096 archive entries and journaled ext4 audit of up to 262,144 inodes.
+Linux exec allows 64 KiB per vector, 512 entries and a 144 KiB startup block.
+See [toolchains](TOOLCHAINS.md) for guest paths and host contributions.
+
+### Component publication recovery
+
+Add `--recovery` to `cargo xtask m18-llvm-test`, `cargo xtask m18-stage0-test`
+or `cargo xtask m18-platform` for two independent disks with three boots each.
+Keep `work.built.ext4`, `work.interrupted.ext4`, `work.interrupt.json` and
+the final disk. The extra boot interrupts publication and checks rejection paths
+before the original relink boot. The defaults keep their previous boot counts.
+
 ## M18 standalone LLVM library and guest optical image
 
 `cargo xtask m18-llvm-test` uses the M11 tools and checksum-locked Rust release source.

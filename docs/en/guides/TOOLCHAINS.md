@@ -215,3 +215,41 @@ evidence is scoped to that library. See [M18.2](../validation/M18.2.md).
 It uses official 1.89.0 musl rustc, std and Cargo with the matching rust-lld, separate
 from M12. Only the lexer, three dependency libraries and test applications are compiled
 from source. See [the stage0 profile](../milestones/M18_BOOTSTRAP.md).
+
+### M18.2 experimental source builds
+
+The [development commands](DEVELOPMENT.md) below await execution. They use the
+Linux-musl personality and preserve the existing stage0 and M12 evidence separately.
+
+- `m18-platform` keeps the upstream `cargo-platform 0.3.1` crate and inherits the
+  original package metadata, serde requirement and lints in a single-member workspace.
+  The host generates a lock with the prescribed Cargo and matches every selected
+  version and checksum to Cargo's release lock. The vendor tree includes serde's
+  inactive derive dependency and its four transitive packages for resolution.
+  Only `serde 1.0.219` and the platform crate are requested as libraries. The guest
+  uses the stage0 Cargo binary, rustc and rust-lld for the build and consumer.
+- `m18-build` inherits M11's `/tc` and supplements its headers and static libraries
+  from the verified installed stage. The host checks the packaged tools and seeded
+  disk contents against the input inventory. All published paths below are relative
+  to `/persist/m18/`.
+- `gcc` builds three generations in separate object trees, using an inherited musl
+  sysroot, binutils, make and host-prepared GMP, MPFR and MPC. The launchers under
+  `gcc-out/bin` select stage3 by default. `gcc-out/comparison.txt` records both hashes
+  for stage2 and stage3 drivers, frontends, collect2, specs and C/C++ consumers.
+- `backend`, `rustc` and `toolchain` use host CMake configuration and Ninja command
+  order. Guest G++ and binutils build TableGen, static LLVM X86 archives, `llc`,
+  `llvm-config`, `lld` and the `ld.lld` copy under `llvm-out/`.
+- `bootstrap` produces `bin/bootstrap`. `std` builds the 1.90.0 musl libraries with
+  stage0 under `stage0/lib/rustlib/x86_64-unknown-linux-musl/lib`. The `rustc` and
+  `toolchain` profiles include both steps and build the driver as a Rust library.
+  The 1.89.0 Cargo seed drives the graph directly. Stage0 builds stage1 and stage1
+  builds stage2. Both generations publish `bin/rustc`, the guest-built LLD as
+  `bin/rust-lld` and their matching std under `stage1/` and `stage2/`. CRT, musl
+  and unwind inputs remain inherited. This route does not invoke upstream `x.py`.
+- `cargo` uses the prescribed 1.89.0 compiler. `toolchain` uses stage2 for the
+  Cargo build. Both target the release's `cargo@0.91.0` package with `all-static`.
+  Host Perl and make prepare the locked OpenSSL configuration and generated inputs.
+  Guest GCC and ar produce `openssl/lib/libssl.a` and `openssl/lib/libcrypto.a`.
+  Cargo builds the other bundled native dependencies and the recipe retains archives
+  under `native/lib/`. The launcher publishes `bin/cargo` and retains the build log
+  and exit status. The executable uses the Rust distribution version 1.90.0.

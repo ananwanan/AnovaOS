@@ -254,3 +254,9 @@ USB 输入范围使用 QEMU `qemu-xhci`、`usb-kbd` 和相对 `usb-mouse`，独�
 独立 Linux-musl 配置使用官方 rustc、Cargo 1.89.0 和配套 std、rust-lld。已验证锁定的
 Rust 1.90.0 词法库离线依赖图、多线程 std 应用和直接重新链接。仍不支持 POSIX 记录锁，
 Cargo 更新缓存使用记录时会发出警告。见[实测配置](validation/M18.2.md)。
+
+新增的 `m18-platform` 和 `m18-build` 配方均未测试。仅后者使用扩展的
+[编译器工作区](milestones/M18_BOOTSTRAP.md)。ext4 单文件 256 MiB、32 个任务槽、
+每进程 32 个描述符及单 BSP 限制仍适用。新增路线面向 X86 LLVM 和 LLD、GCC stage2/stage3、
+两代 rustc 以及使用 guest 构建的静态 OpenSSL 的 Cargo。CMake、Ninja 和 Perl 在宿主准备
+阶段运行。原生 AnovaOS std 和通用 Linux 兼容性仍各自独立。
