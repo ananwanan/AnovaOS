@@ -7,6 +7,10 @@ An x86_64 operating system built from scratch in Rust. Its goal is to edit,
 compile, debug and run applications inside AnovaOS, while gradually supporting
 selected existing Linux software.
 
+Host-side compiler tooling now scans UART logs incrementally and streams selected source
+archive members with bounded metadata retention. Regression results and measured limits
+are recorded in [M18.4 validation](docs/en/validation/M18.4.md#host-tooling-optimization-2027-01-01).
+
 Daily development is based on **`dev`**, and pull requests target it; `main` holds accepted stable
 snapshots. Repository: [ananwanan/AnovaOS](https://github.com/ananwanan/AnovaOS).
 

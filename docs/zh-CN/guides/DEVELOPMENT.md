@@ -598,6 +598,14 @@ LLVM 配置还需要 CMake 和 Ninja，准备 OpenSSL 需要 Perl 和 GNU make�
 Linux exec 每个向量限制为 64 KiB、512 项，启动块限制为 144 KiB。
 guest 产物路径和宿主准备范围见[工具链](TOOLCHAINS.md)。
 
+源码选择器顺序读取已校验的压缩归档，并释放已处理成员的元数据；仍拒绝被选中的链接、
+不安全路径、重复输出和超过声明大小的文件。公共磁盘会话监控仅扫描新增 UART 字节及可能
+被分片截断的标记尾部，仍要求完整状态行并保留完整诊断日志。见[宿主回归与测量](../validation/M18.4.md#宿主工具优化2027-01-01)。
+
+接续构建要求已停止的尝试具有完整 `attempt.json` 记录，且工作盘摘要匹配。若宿主进程在
+`finish()` 写入记录前被终止，目前不能通过此命令接续。应保留工作盘以便单独检查，不得
+伪造记录或将未经验证的中断盘视为验收通过的构建。
+
 ### 组件发布恢复
 
 `cargo xtask m18-llvm-test`、`cargo xtask m18-stage0-test` 和 `cargo xtask m18-platform`

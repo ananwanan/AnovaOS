@@ -427,7 +427,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `xtask/src/bootstrap_repeat.rs` | 重复执行干净 guest bzip2/内核构建，保留独立产物并比较精确输入、字节和恢复证据。 |
 | `xtask/src/bootstrap_rust.rs` | 独立审计 Rust/LLVM/Cargo 源码容量，验证真实 guest 种子、前置条件失败与重启证据，不声称重建组件。 |
 | `xtask/src/debug.rs` | 对照确切 ELF 符号解析捕获的 guest 故障地址，验证真实且有界的 guest 崩溃回溯。 |
-| `xtask/src/disk.rs` | 创建安全的 native/Linux ext2 镜像，并用 watchdog 限时驱动重启、完整性和设备错误场景。 |
+| `xtask/src/disk.rs` | Create safe native/Linux ext2 profiles and drive watchdog-bounded reboot/integrity/device-error scenarios with incremental UART scans. |
 | `xtask/src/foundation.rs` | 创建并保留受控 ext4 镜像，执行带源码/产物哈希的四次 QEMU 只读/重启/拒绝门禁。 |
 | `xtask/src/gpu.rs` | 验收指定设备的真实硬件绘制、完整 scanout 比较、故障/reset 恢复和无头 CPU 回退。 |
 | `xtask/src/graphics.rs` | 验证真实显示/COM1 与有界 QMP 事务；保留部分输入，仅在五秒内重试空 TCP 启动重置。 |
@@ -447,7 +447,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `xtask/src/smoke.rs` | 要求完整 CPU/内存/运行时/存储证据和 QEMU 退出结果；检查实际到达 I/O APIC 编号注入点、真实寄存器编号与屏蔽位读回。 |
 | `xtask/src/terminal.rs` | 驱动普通 UART 编辑/EOF、动态 musl 启动、真实 Ctrl+C 中断及易失数据重启检查。 |
 | `xtask/src/toolchain.rs` | 构建并打包可选开发 ISO，验证 guest 编辑、编译、make、失败场景与重启哈希。 |
-| `xtask/src/transcript.rs` | 捕获有序 guest stdout，保留 UART 证据，独立于文件系统快照或不完整 UTF-8 匹配原始字节。 |
+| `xtask/src/transcript.rs` | Capture ordered UART evidence and match fragmented raw-byte markers with incremental cursors and complete status lines. |
 
 | `crates/storage/src/ext4/audit.rs` | 审计可写位图/计数、全局块归属和根目录/链接关系。 |
 | `crates/storage/src/ext4/directory.rs` | 暂存 ext4 目录增长、重命名替换/移动、父目录链接和孤儿命名空间修改。 |
@@ -591,8 +591,8 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `xtask/src/m18_image.rs` | 校验保留的 guest 内核证据，独立执行镜像构建和启动检查，并保留证据。 |
 | `ports/bootstrap/m18_cargo_tree.py` | 在宿主用指定的离线引导工具解析和测量两套 Cargo musl 依赖图。 可选构建 cargo-platform。 |
 | `tests/guest/m18/cargo_subset.rs` | 使用宿主或 guest 构建的平台库检查目标匹配和非法配置拒绝。 |
-| `ports/bootstrap/m18_stage0.py` | 校验指定工具链，准备词法库或独立的 Cargo 平台库工作区及锁定的 vendor 依赖。 |
-| `ports/bootstrap/test_m18_stage0.py` | 拒绝变更的引导输入、危险成员路径、重定向目录和 vendor 漂移。 |
+| `ports/bootstrap/m18_stage0.py` | Authenticate the prescribed toolchain and stream selected source members with bounded metadata for locked lexer and Cargo workspaces. |
+| `ports/bootstrap/test_m18_stage0.py` | Verify compressed streaming and PAX selection while rejecting unsafe members, duplicate outputs, changed stage0 inputs and vendor drift. |
 | `tests/guest/m18/lexer/Cargo.toml` | 定义发行词法库的独立外部调用程序。 |
 | `tests/guest/m18/lexer/Cargo.lock` | 保留生成的离线夹具依赖图和三个上游 registry 校验值。 |
 | `tests/guest/m18/lexer/src/main.rs` | 检查上游词法单元类型、字节长度和错误输入标志。 |

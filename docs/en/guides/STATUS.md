@@ -3,6 +3,16 @@
 
 **English** | [简体中文](../../zh-CN/guides/STATUS.md)
 
+## Host tooling optimization (2027-01-01)
+
+The disk-session runner now matches new UART output incrementally, preserving split-marker
+and complete-status handling. Compiler source selection streams archive members and drops
+consumed metadata. Targeted regressions and the six-boot QEMU persistence/device-failure
+gate pass; bounded host measurements are recorded in [M18.4](../validation/M18.4.md#host-tooling-optimization-2027-01-01).
+Full compiler construction, new M18 recovery paths, remote CI and hardware remain independent.
+Resumption still requires a completed attempt receipt; abrupt host termination before receipt
+publication has no automatic recovery route. See [development](DEVELOPMENT.md).
+
 ## M18.2 prescribed Rust stage0 and lexer (2026-12-27)
 
 Two clean Linux-musl work disks produced identical `rustc_lexer` libraries, three

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Exercise stage0 selection, checksum, offline dependency and publication rejection without downloads.
+# Check bounded archive selection, checksums, offline dependencies and publication rejection.
 import hashlib
 import io
 import json
@@ -43,6 +43,78 @@ class Stage0Tests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.select([("src/lexer", tarfile.REGTYPE)] * 2)
         self.assertEqual((self.dest / "src/lexer").read_bytes(), b"x")
+
+    def test_selection_preserves_bytes_across_compression_formats(self):
+        payloads = {
+            "first": b"first\0payload\n",
+            "long/" + "p" * 140: bytes(range(256)) * 4,
+            "last": b"tail" * 513,
+        }
+        for mode in ("w", "w:gz", "w:bz2", "w:xz"):
+            with self.subTest(mode=mode):
+                archive = self.base / "compressed.tar"
+                destination = self.dest / mode.replace(":", "-")
+                with tarfile.open(archive, mode, format=tarfile.PAX_FORMAT) as tar:
+                    entries = [("other/unselected", b"foreign")]
+                    entries.append(("release/keep/first", payloads["first"]))
+                    # Skip data larger than both the copy buffer and selection limit.
+                    entries.append(("release/skipped", b"x" * (2 * 1024 * 1024)))
+                    entries.extend(("release/keep/" + name, payload)
+                                   for name, payload in list(payloads.items())[1:])
+                    for name, payload in entries:
+                        member = tarfile.TarInfo(name)
+                        member.size = len(payload)
+                        member.pax_headers = {"comment": "selection fixture"}
+                        tar.addfile(member, io.BytesIO(payload))
+                stage.select(archive, "release", destination,
+                             lambda name: name[5:] if name.startswith("keep/") else None,
+                             4096)
+                self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                                  for path in destination.rglob("*") if path.is_file()}, payloads)
+
+    def test_compressed_rejections_retain_the_prior_member(self):
+        cases = (
+            ("kept", tarfile.REGTYPE, 1, FileExistsError),
+            ("bad", tarfile.SYMTYPE, 0, RuntimeError),
+            ("bad", tarfile.LNKTYPE, 0, RuntimeError),
+            ("../escape", tarfile.REGTYPE, 1, RuntimeError),
+            ("bad", tarfile.REGTYPE, 2, RuntimeError),
+            ("bad", tarfile.FIFOTYPE, 0, RuntimeError),
+        )
+        for mode in ("w:gz", "w:bz2", "w:xz"):
+            for index, (name, kind, size, error) in enumerate(cases):
+                with self.subTest(mode=mode, name=name, kind=kind, size=size):
+                    archive = self.base / "rejected.tar"
+                    destination = self.dest / (mode.replace(":", "-") + str(index))
+                    with tarfile.open(archive, mode) as tar:
+                        kept = tarfile.TarInfo("release/kept")
+                        kept.size = 1
+                        tar.addfile(kept, io.BytesIO(b"x"))
+                        bad = tarfile.TarInfo("release/" + name)
+                        bad.type, bad.size, bad.linkname = kind, size, "release/kept"
+                        tar.addfile(bad, io.BytesIO(b"yy"))
+                    with self.assertRaises(error):
+                        stage.select(archive, "release", destination, lambda name: name, 1)
+                    self.assertEqual((destination / "kept").read_bytes(), b"x")
+                    self.assertFalse((destination / "bad").exists())
+                    self.assertFalse((self.dest / "escape").exists())
+
+    def test_truncated_selected_member_is_rejected(self):
+        import bz2
+        import gzip
+        import lzma
+
+        member = tarfile.TarInfo("release/truncated")
+        member.size = 1024
+        truncated = member.tobuf() + b"partial"
+        for name, compress in (("tar", bytes), ("gz", gzip.compress),
+                               ("bz2", bz2.compress), ("xz", lzma.compress)):
+            with self.subTest(format=name):
+                archive = self.base / ("truncated." + name)
+                archive.write_bytes(compress(truncated))
+                with self.assertRaises(tarfile.ReadError):
+                    stage.select(archive, "release", self.dest / name,
+                                 lambda name: name, 1024)
 
     def test_reject_stage0_substitution_and_bad_cache(self):
         with self.assertRaisesRegex(RuntimeError, "src/stage0"):

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Create bounded ext2 images, size Linux development inode tables and verify real reboot data.
 //! Every writable image stays below build/; existing images are never implicitly formatted.
+//! UART sessions scan new output incrementally while retaining the complete diagnostic log.
 use super::*;
 use anova_storage::{BlockDevice, SECTOR, check_range, ext2::Ext2};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -461,13 +462,13 @@ pub(super) fn session_observed(
     let mut observations = Vec::with_capacity(exchanges.len());
     let mut step = 0;
     let mut cursor = 0;
+    let mut failure_cursor = 0;
     let transcript = loop {
         output.poll()?;
         let exited = guest.0.try_wait()?;
         if exited.is_some() {
             output.finish()?;
         }
-        let text = output.text();
         let mut status_ready = true;
         if step < exchanges.len() && exchanges[step].0 == "[SHELL:STATUS] code=0" {
             let status = output.shell_status_from(cursor);
@@ -480,36 +481,38 @@ pub(super) fn session_observed(
                 .into());
             }
         }
-        if [
-            "[PANIC]",
-            "[EXCEPTION]",
-            "[INIT:FAIL]",
-            "[SHELL:FAIL]",
-            "[FS:FAIL]",
-            "[EDIT:FAIL]",
-            "[M16:WRITE:FAIL]",
-            "[M18:GCC:FAIL]",
-            "[M18:LLVM:FAIL]",
-            "[M18:STAGE0:FAIL]",
-            "edit: command/save failed; buffer retained",
-            "[POWER:FAIL]",
-        ]
-        .iter()
-        .any(|m| text.contains(m))
-        {
+        if output.contains_any_incremental(
+            &mut failure_cursor,
+            &[
+                "[PANIC]",
+                "[EXCEPTION]",
+                "[INIT:FAIL]",
+                "[SHELL:FAIL]",
+                "[FS:FAIL]",
+                "[EDIT:FAIL]",
+                "[M16:WRITE:FAIL]",
+                "[M18:GCC:FAIL]",
+                "[M18:LLVM:FAIL]",
+                "[M18:STAGE0:FAIL]",
+                "edit: command/save failed; buffer retained",
+                "[POWER:FAIL]",
+            ],
+        ) {
             return Err(format!("{name}: guest failure; see {}", serial.display()).into());
         }
         if status_ready
             && step < exchanges.len()
-            && let Some(at) = output.find_from(cursor, exchanges[step].0)
+            && output
+                .find_incremental(&mut cursor, exchanges[step].0)
+                .is_some()
         {
-            cursor = at + exchanges[step].0.len();
             input.write_all(exchanges[step].1)?;
             input.flush()?;
             observations.push(start.elapsed().as_millis());
             step += 1;
         }
         if let Some(status) = exited {
+            let text = output.text();
             if !poweroff
                 || !status.success()
                 || step != exchanges.len()

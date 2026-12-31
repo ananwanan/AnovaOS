@@ -820,6 +820,17 @@ Only this image uses the compiler kernel's 64 MiB heap, 32,768 VFS slots,
 Linux exec allows 64 KiB per vector, 512 entries and a 144 KiB startup block.
 See [toolchains](TOOLCHAINS.md) for guest paths and host contributions.
 
+Source selection reads each authenticated compressed archive sequentially and releases
+already-consumed member metadata. It still rejects selected links, unsafe paths, duplicate
+outputs and files beyond the declared size. The shared disk-session runner scans only new
+UART bytes plus a possible split-marker suffix; complete status lines and full diagnostic
+logs remain required. See [host regression and measurements](../validation/M18.4.md#host-tooling-optimization-2027-01-01).
+
+Resumption requires a stopped attempt with a completed `attempt.json` receipt and matching
+disk digest. A host process terminated before `finish()` writes that receipt is not currently
+resumable through this command. Retain that disk for separate inspection; do not manufacture
+a receipt or treat an unverified interrupted disk as an accepted build.
+
 ### Component publication recovery
 
 Add `--recovery` to `cargo xtask m18-llvm-test`, `cargo xtask m18-stage0-test`

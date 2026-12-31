@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Capture ordered guest stdout directly while retaining an on-disk UART log for diagnostics.
 //! Match raw bytes and complete status lines so fragmented UART data cannot invalidate results.
+//! Incremental cursors retain partial markers without rescanning complete historical output.
 use std::{
     borrow::Cow,
     io::{self, Read, Write},
@@ -111,6 +112,36 @@ impl Transcript {
             .map(|offset| start + offset)
     }
 
+    /// Consume the next marker, retaining only its possible partial suffix on a miss.
+    /// Keep one cursor per expected marker; after a match it points beyond that marker.
+    pub fn find_incremental(&self, cursor: &mut usize, marker: &str) -> Option<usize> {
+        if let Some(at) = self.find_from(*cursor, marker) {
+            *cursor = at + marker.len();
+            return Some(at);
+        }
+        *cursor = (*cursor).max(
+            self.bytes
+                .len()
+                .saturating_sub(marker.len().saturating_sub(1)),
+        );
+        None
+    }
+
+    /// Scan newly received bytes and the longest possible split-marker suffix.
+    /// Use a separate cursor for a fixed marker set, independent of command exchanges.
+    pub fn contains_any_incremental(&self, cursor: &mut usize, markers: &[&str]) -> bool {
+        let found = markers
+            .iter()
+            .any(|marker| self.find_from(*cursor, marker).is_some());
+        let overlap = markers
+            .iter()
+            .map(|marker| marker.len().saturating_sub(1))
+            .max()
+            .unwrap_or(0);
+        *cursor = (*cursor).max(self.bytes.len().saturating_sub(overlap));
+        found
+    }
+
     /// Status output may split at any byte, including between '=' and the exit code.
     /// Consume only a complete line so a partial success cannot be classified as failure.
     pub fn shell_status_from(&self, start: usize) -> Option<u32> {
@@ -183,6 +214,88 @@ mod tests {
         assert_eq!(transcript.text(), "ready\n猫[M9:UART] waiting");
         assert_eq!(transcript.find_from(5, "[M9:UART]"), Some(9));
         assert_eq!(transcript.find_from(10, "[M9:UART]"), None);
+    }
+
+    #[test]
+    fn incremental_search_retains_every_split_and_consumes_buffered_markers() {
+        let marker = "[M18:COMPLETE]";
+        for split in 0..=marker.len() {
+            let (_, receiver) = mpsc::sync_channel(1);
+            let mut transcript = Transcript {
+                receiver,
+                bytes: vec![b'x'; 4096],
+                closed: false,
+            };
+            let mut cursor = 0;
+            assert_eq!(transcript.find_incremental(&mut cursor, marker), None);
+            transcript
+                .bytes
+                .extend_from_slice(&marker.as_bytes()[..split]);
+            let first = transcript.find_incremental(&mut cursor, marker);
+            transcript
+                .bytes
+                .extend_from_slice(&marker.as_bytes()[split..]);
+            transcript.bytes.extend_from_slice(b"\xffanova> ");
+            assert_eq!(
+                first.or_else(|| transcript.find_incremental(&mut cursor, marker)),
+                Some(4096)
+            );
+            assert_eq!(
+                transcript.find_incremental(&mut cursor, "anova> "),
+                Some(4096 + marker.len() + 1)
+            );
+            assert_eq!(transcript.find_incremental(&mut cursor, "anova> "), None);
+            assert_eq!(cursor, transcript.position());
+        }
+    }
+
+    #[test]
+    fn incremental_prompt_keeps_partial_success_status_unconsumed() {
+        let (_, receiver) = mpsc::sync_channel(1);
+        let mut transcript = Transcript {
+            receiver,
+            bytes: b"anova> ".to_vec(),
+            closed: false,
+        };
+        let mut cursor = 0;
+        assert_eq!(transcript.find_incremental(&mut cursor, "anova> "), Some(0));
+        for chunk in [b"[SHELL:STATUS] code=0".as_slice(), b"1\r", b"\n"] {
+            transcript.bytes.extend_from_slice(chunk);
+            if transcript.shell_status_from(cursor) == Some(0) {
+                transcript.find_incremental(&mut cursor, "[SHELL:STATUS] code=0");
+            }
+            assert_eq!(cursor, "anova> ".len());
+        }
+        assert_eq!(transcript.shell_status_from(cursor), Some(1));
+    }
+
+    #[test]
+    fn incremental_failure_search_covers_split_markers_and_skips_old_output() {
+        let markers = ["[PANIC]", "[M18:STAGE0:FAIL]"];
+        for marker in markers {
+            for split in 0..=marker.len() {
+                let (_, receiver) = mpsc::sync_channel(1);
+                let mut transcript = Transcript {
+                    receiver,
+                    bytes: vec![b'x'; 4096],
+                    closed: false,
+                };
+                let mut cursor = 0;
+                assert!(!transcript.contains_any_incremental(&mut cursor, &markers));
+                let scanned = cursor;
+                assert!(!transcript.contains_any_incremental(&mut cursor, &markers));
+                assert_eq!(cursor, scanned);
+                assert!(cursor >= 4096 - markers[1].len());
+                transcript
+                    .bytes
+                    .extend_from_slice(&marker.as_bytes()[..split]);
+                let first = transcript.contains_any_incremental(&mut cursor, &markers);
+                transcript
+                    .bytes
+                    .extend_from_slice(&marker.as_bytes()[split..]);
+                assert!(first || transcript.contains_any_incremental(&mut cursor, &markers));
+            }
+        }
     }
 
     #[test]

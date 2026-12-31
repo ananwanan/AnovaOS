@@ -429,7 +429,7 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `xtask/src/bootstrap_repeat.rs` | Repeat clean guest bzip2/kernel builds, retain independent artifacts and compare exact inputs, bytes and recovery evidence. |
 | `xtask/src/bootstrap_rust.rs` | Audit independent Rust/LLVM/Cargo source capacity and verify real guest seed, prerequisite failures and reboot evidence without claiming component reconstruction. |
 | `xtask/src/debug.rs` | Resolve captured guest fault PCs against exact ELF symbols and verify bounded real guest crash traces. |
-| `xtask/src/disk.rs` | Create safe native/Linux ext2 profiles and drive watchdog-bounded reboot/integrity/device-error scenarios. |
+| `xtask/src/disk.rs` | Create safe native/Linux ext2 profiles and drive watchdog-bounded reboot/integrity/device-error scenarios with incremental UART scans. |
 | `xtask/src/foundation.rs` | Create/retain controlled ext4 images and run four QEMU readonly/reboot/rejection gates with source/artifact hashes. |
 | `xtask/src/gpu.rs` | Gate exact-device hardware rendering, full scanout comparisons, fault/reset recovery and headless CPU fallback. |
 | `xtask/src/graphics.rs` | Verify actual scanout/COM1 and bounded QMP transactions; retain partial input and retry only empty TCP startup resets within five seconds. |
@@ -449,7 +449,7 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `xtask/src/smoke.rs` | Require complete CPU/memory/runtime/storage proof and QEMU exits; check reached I/O APIC ID injection, actual register identity and mask readback. |
 | `xtask/src/terminal.rs` | Drive ordinary UART editing/EOF, dynamic musl launch, real Ctrl+C interruption and volatile reboot checks. |
 | `xtask/src/toolchain.rs` | Build/package the optional development ISO and verify guest editing, compilation, make, failures and reboot hashes. |
-| `xtask/src/transcript.rs` | Capture ordered guest stdout, preserve UART evidence and match raw bytes independently of filesystem snapshots or partial UTF-8. |
+| `xtask/src/transcript.rs` | Capture ordered UART evidence and match fragmented raw-byte markers with incremental cursors and complete status lines. |
 
 | `crates/storage/src/ext4/audit.rs` | Audit writable bitmap/counter, global block ownership and rooted directory/link invariants. |
 | `crates/storage/src/ext4/directory.rs` | Stage ext4 directory growth, rename replacement/moves, parent links and orphan namespace changes. |
@@ -594,8 +594,8 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `xtask/src/m18_image.rs` | Verify retained guest-kernel evidence, drive separate image construction and boot checks, and retain proofs. |
 | `ports/bootstrap/m18_cargo_tree.py` | Resolve and measure two Cargo musl package graphs on the host with the prescribed offline seed. Optionally build cargo-platform. |
 | `tests/guest/m18/cargo_subset.rs` | Use the host or guest platform library for target matching and malformed configuration rejection. |
-| `ports/bootstrap/m18_stage0.py` | Authenticate the prescribed toolchain and prepare the lexer or isolated Cargo platform workspace with locked vendors. |
-| `ports/bootstrap/test_m18_stage0.py` | Reject changed stage0 inputs, unsafe member paths, redirected runs and vendor drift. |
+| `ports/bootstrap/m18_stage0.py` | Authenticate the prescribed toolchain and stream selected source members with bounded metadata for locked lexer and Cargo workspaces. |
+| `ports/bootstrap/test_m18_stage0.py` | Verify compressed streaming and PAX selection while rejecting unsafe members, duplicate outputs, changed stage0 inputs and vendor drift. |
 | `tests/guest/m18/lexer/Cargo.toml` | Define an isolated external consumer of the staged release lexer. |
 | `tests/guest/m18/lexer/Cargo.lock` | Pin the generated offline fixture graph and three upstream registry checksums. |
 | `tests/guest/m18/lexer/src/main.rs` | Assert upstream token kinds, byte lengths and malformed-input flags. |

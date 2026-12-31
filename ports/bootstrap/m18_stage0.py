@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Prepare Rust's prescribed musl stage0 and an isolated lexer or Cargo platform source graph.
-"""Authenticate all archives before selecting regular members into a fresh run directory."""
+"""Authenticate archives and select regular members sequentially with bounded metadata history."""
 
 import hashlib
 import json
@@ -52,7 +52,12 @@ def prescribed(data):
 def select(archive, base, destination, choose, limit):
     """The callback maps authenticated members to relative paths, never follow tar links."""
     with tarfile.open(archive, "r:*") as tar:
-        for member in tar:
+        while (member := tar.next()) is not None:
+            # Python 3.12 retains every scanned TarInfo. This
+            # one-pass selector extracts only the current regular member, never
+            # resolves links or looks up earlier names, so no history is needed.
+            # Use next() directly: TarFile's iterator indexes the retained list.
+            tar.members.clear()
             if member.isdir() or not member.name.startswith(base + "/"):
                 continue
             name = member.name[len(base) + 1:]
