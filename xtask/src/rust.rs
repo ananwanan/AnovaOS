@@ -110,11 +110,42 @@ pub(super) fn append_profile(root: &Path, bytes: &mut Vec<u8>) -> Result<()> {
             .arg("--verify"),
     )?;
     let work = root.join("build/rust");
-    let stage = work.join("stage");
+    append_sysroot(root, bytes, &work.join("stage"), &work, true)
+}
+
+/// Package one verified tool tree. The isolated stage0 image has no online Cargo entry.
+pub(super) fn append_sysroot(
+    root: &Path,
+    bytes: &mut Vec<u8>,
+    stage: &Path,
+    work: &Path,
+    online: bool,
+) -> Result<()> {
+    append_tools(root, bytes, stage, work, online, false)
+}
+
+/// Only the isolated source image uses the larger compiler launcher and staged sysroots.
+pub(super) fn append_compiler_tools(
+    root: &Path,
+    bytes: &mut Vec<u8>,
+    stage: &Path,
+    work: &Path,
+) -> Result<()> {
+    append_tools(root, bytes, stage, work, false, true)
+}
+
+fn append_tools(
+    root: &Path,
+    bytes: &mut Vec<u8>,
+    stage: &Path,
+    work: &Path,
+    online: bool,
+    compiler: bool,
+) -> Result<()> {
     let mut paths = vec![stage.join("rs")];
     while let Some(path) = paths.pop() {
-        let guest = format!("/{}", path.strip_prefix(&stage)?.display());
-        if path.is_dir() {
+        let guest = format!("/{}", path.strip_prefix(stage)?.display());
+        if fs::symlink_metadata(&path)?.is_dir() {
             toolchain::append(bytes, 2, &guest, &[]);
             let mut children = fs::read_dir(&path)?
                 .map(|p| p.map(|p| p.path()))
@@ -135,28 +166,37 @@ pub(super) fn append_profile(root: &Path, bytes: &mut Vec<u8>) -> Result<()> {
         }
     }
     let wrapper = work.join("launcher.elf");
+    let mut cc = Command::new("musl-gcc");
+    if compiler {
+        cc.arg("-DANOVA_COMPILER_WORKSPACE");
+    }
     toolchain::append(bytes, 3, "/rs/lib/libgcc_s.so", b"libgcc_s.so.1");
     toolchain::append(bytes, 3, "/rs/lib/libc.so", b"/lib/ld-musl-x86_64.so.1");
     command(
-        Command::new("musl-gcc")
-            .args([
-                "-O2",
-                "-static",
-                "-no-pie",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-Wl,--build-id=none",
-            ])
-            .arg(root.join("user/linux/rust.c"))
-            .arg("-o")
-            .arg(&wrapper),
+        cc.args([
+            "-O2",
+            "-static",
+            "-no-pie",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Wl,--build-id=none",
+        ])
+        .arg(root.join("user/linux/rust.c"))
+        .arg("-o")
+        .arg(&wrapper),
     )?;
     toolchain::append(bytes, 5, "/bin/rustc", &fs::read(wrapper)?);
     toolchain::append(bytes, 3, "/bin/cargo", b"rustc");
-    toolchain::append(bytes, 3, "/bin/cargo-online", b"rustc");
-    let mut archive =
-        anova_vfs::archive::Archive::new(bytes).map_err(|e| format!("Rust archive: {e}"))?;
+    if online {
+        toolchain::append(bytes, 3, "/bin/cargo-online", b"rustc");
+    }
+    let mut archive = if compiler {
+        anova_vfs::archive::Archive::new_compiler(bytes)
+    } else {
+        anova_vfs::archive::Archive::new(bytes)
+    }
+    .map_err(|e| format!("Rust archive: {e}"))?;
     while archive
         .entry()
         .map_err(|e| format!("Rust entry: {e}"))?

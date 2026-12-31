@@ -3,6 +3,19 @@
 
 [English](../../en/guides/STATUS.md) | **简体中文**
 
+## M18.2 指定 Rust stage0 与词法分析器（2026-12-27）
+
+使用发行指定的 1.89.0 引导工具，两块全新 Linux-musl 工作盘生成的 `rustc_lexer`、三个依赖库和
+三个可执行文件逐项相同。两次重启均验证语法错误、缺离线依赖、产物保留和重新链接。
+宿主解析了 Cargo 默认和 all-static 的包依赖图，并离线运行了使用 `cargo-platform 0.3.1`
+和 `serde 1.0.219` 的程序。
+
+新增 `m18-platform` 命令用于 guest 构建、运行 serde 构建脚本和重启后重新链接。实验性
+`m18-build` 将准备和执行分开，在 ext4 副本上构建三阶段 GCC、X86 LLVM/LLD、
+Rust 引导工具、std、两代 rustc 和 Cargo 及其原生依赖，支持断点续建、干净构建比较与发布恢复。
+两条新命令和组件新增的 `--recovery` 选项均未运行。完整编译器、链接器、std 与 Cargo 源码重建仍需分别
+提供证据。见[开发命令](DEVELOPMENT.md)、[M18.2](../validation/M18.2.md) 和 [M18.4](../validation/M18.4.md)。
+
 ## 桌面启动诊断（2026-11-22）
 
 普通桌面在键盘和鼠标均不可用时仍显示窗口。可在 COM1 执行 `cat /boot.log` 查看启动记录。在可写 virtio 工作盘上执行一次 `mkdir /persist/logs`，从下次启动起即可保留副本。 验证范围见[后续记录](../validation/M17.1.md)。
@@ -318,8 +331,8 @@ M9 不改变这些边界。
 
 继续满足 M18 各独立组件的前置条件。M16 远端 CI 仍按所有者要求暂缓。
 
-GCC 路线先扩展实测构建入口源码闭包，保留每项观察到的 shell、算术依赖和存储/inode/VFS 限制，
-再尝试第一个编译器阶段。M18.3 支持的基础光盘镜像已有本地验收。原生 libc/std、带 GUI 内核
+从已解析的 Cargo musl 依赖图中选择有界子集，实测原生构建工具和存储需求。
+GCC stage2/stage3 独立跟踪。M18.3 基础光盘镜像已有本地验收。原生 libc/std、带 GUI 内核
 重建和更广图形/运行时/硬件范围继续独立。
 
 M14 五阶段各有本地验收，M14.5 仅硬件离屏 clear/readback 与 CPU 显示复制；shader/窗口 GPU

@@ -182,3 +182,37 @@ Rust 指定 stage0 和 LLVM/rustc/Cargo 离线闭包分别验收。
 `m18-llvm-test` 已对锁定 LLVM fork 的 `LLVMDemangle` 保留单独本地验收。
 Guest G++ 11.2.0 和 binutils 编译并归档指定的六个 C++17 单元，链接独立静态夹具。
 独立产物和重启证据仅覆盖该库。见 [M18.2](../validation/M18.2.md)。
+
+`m18-stage0-test` 根据 Rust 1.90.0 发行源码校验 `src/stage0`。独立于 M12，使用官方
+1.89.0 musl rustc、std、Cargo 和匹配的 rust-lld。从源码编译的范围仅含词法库、三个依赖库
+和测试应用。见 [stage0 配置](../milestones/M18_BOOTSTRAP.md)。
+
+### M18.2 实验性源码构建
+
+下列[开发命令](DEVELOPMENT.md)尚未执行。它们使用 Linux-musl personality，既有 stage0
+与 M12 证据继续分开保留。
+
+- `m18-platform` 保留上游 `cargo-platform 0.3.1` 包，在单成员工作区继承原包元数据、
+  serde 版本要求和 lint 配置。宿主使用指定 Cargo 生成锁文件，对照 Cargo 发行锁逐项
+  核对版本及校验值。为满足依赖解析，vendor 目录还包含 serde 未启用的 derive 依赖和
+  四个传递依赖。只将 `serde 1.0.219` 与平台库作为目标库构建。guest 使用 stage0 Cargo、
+  rustc 和 rust-lld 构建库与调用程序。
+- `m18-build` 继承 M11 的 `/tc`，并从已核对的安装目录补充头文件和静态库。宿主按输入
+  清单核对打包工具和初始盘文件。以下发布路径均相对 `/persist/m18/`。
+- `gcc` 使用三套独立对象目录，继承 musl sysroot、binutils、make 和宿主准备的
+  GMP、MPFR、MPC。`gcc-out/bin` 下的启动器默认选择 stage3。`gcc-out/comparison.txt`
+  保留 stage2 和 stage3 的驱动、前端、collect2、specs 与 C/C++ 示例的双方摘要。
+- `backend`、`rustc` 和 `toolchain` 使用宿主 CMake 配置及 Ninja 命令顺序。guest 内的
+  G++ 和 binutils 在 `llvm-out/` 构建 TableGen、LLVM X86 静态库、`llc`、`llvm-config`、
+  `lld` 及其副本 `ld.lld`。
+- `bootstrap` 生成 `bin/bootstrap`。`std` 用 stage0 在
+  `stage0/lib/rustlib/x86_64-unknown-linux-musl/lib` 构建 1.90.0 的 musl 目标库。
+  `rustc` 和 `toolchain` 包括这两个步骤并将驱动构建为 Rust 库。1.89.0 种子 Cargo 直接
+  驱动构建，stage0 构建 stage1，stage1 构建 stage2。两代分别在 `stage1/` 和 `stage2/`
+  发布 `bin/rustc`、由 guest 构建的 `bin/rust-lld` 和配套标准库。CRT、musl 和展开库仍为
+  继承输入。此路线不调用上游 `x.py`。
+- `cargo` 使用指定的 1.89.0 编译器，`toolchain` 使用 stage2 编译 Cargo。两者均为发行版的
+  `cargo@0.91.0` 包启用 `all-static`。宿主 Perl 和 make 准备锁定的 OpenSSL 配置及生成文件。
+  guest 内 GCC 与 ar 构建 `openssl/lib/libssl.a` 和 `openssl/lib/libcrypto.a`，Cargo 构建
+  其余自带原生依赖并将归档保留在 `native/lib/`。配方发布 `bin/cargo`，同时保留构建日志和
+  退出状态。可执行文件使用 Rust 发行版版本号 1.90.0。

@@ -786,6 +786,11 @@ configuration, make or a new compiler's application tests. The guest image-const
 consumes an authenticated guest-built ELF and boot inputs, and keeps COM1 recovery and exact
 host inspection independent. See the [M18 contract](milestones/M18_BOOTSTRAP.md).
 
+The stage0 runner uses the existing Linux-musl launcher in a separate image. Its
+`/rs` contains only the prescribed Rust 1.89.0 tools and runtime inputs. Read-only
+`/m18-stage0` supplies the lexer and offline sources. All compiler outputs go to the
+explicit Linux work disk. The M12 image keeps its 1.90.0 tools and online entry.
+
 The Linux `pipe`/`pipe2` adapter reserves a 4 KiB stream buffer after the shared
 descriptor and pipe-slot quota checks and before publishing either endpoint.
 The buffer is released with the final pipe references. Readiness, scheduler wakeup
@@ -794,10 +799,22 @@ inline 1 KiB storage. Capacity for a full write to an empty Linux pipe keeps the
 bounded short-write behavior for partially full pipes.
 
 The Linux exec decoder and startup stack encoder share a 12,287-byte per-string
-limit. Page-bounded copies validate C strings before using them. A 16 KiB data
+limit. Page-bounded copies validate C strings before using them. By default a 16 KiB data
 quota and 512 entries bound each vector independently of the 32 KiB startup
 block. The native encoder uses its independent 1,023-byte per-string and
 64-argument limits.
+
+The experimental `compiler-workspace` kernel selects 64 KiB per Linux vector and
+a 144 KiB Linux startup block. It allocates the larger buffers fallibly on the
+kernel heap and keeps both the 512-entry limit and the single-string bound.
+It reserves a 64 MiB heap, up to 32,768 VFS slots and 4,096 initramfs entries.
+A cached slot is only a hint. Lookups still check its parent, live name and link state.
+Fresh private file mappings over 1 MiB use positional reads into 16 KiB buffers,
+rolling back new pages on errors. Fixed mappings retain their original pre-read behavior.
+Only journaled compiler disks admit up to 256 groups and 262,144 inodes, with ownership,
+allocation and namespace checks. The default writable audit stays at 16,384. Large sources
+live on an explicitly seeded ext4 disk. The host normalizes ownership by inode
+number so vendor filenames never enter the debugfs command language.
 
 Linux `execve` validates a persistent main executable through bounded positional
 reads and copies checked segments into private user pages. It commits the new

@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-# Share mounted memory/disk VFS, archive, open-file and pipe semantics with host tests.
+# Share bounded mounts and open files. Only compiler kernels opt into larger node tables.
 [package]
 name = "anova-vfs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[features]
+compiler-workspace = []
 
 [dependencies]
 anova-abi = { path = "../abi" }

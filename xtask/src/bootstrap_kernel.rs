@@ -36,9 +36,28 @@ pub(super) fn collect(base: &Path, prefix: &str, files: &mut Files) -> Result<()
 }
 
 pub(super) fn append_inputs(archive: &mut Vec<u8>, files: &Files) -> Result<()> {
+    append_archive(archive, files, false)
+}
+
+/// Only M18 compiler disks admit the extra M11 headers alongside both compiler seeds.
+pub(super) fn append_compiler_inputs(archive: &mut Vec<u8>, files: &Files) -> Result<()> {
+    append_archive(archive, files, true)
+}
+
+fn append_archive(archive: &mut Vec<u8>, files: &Files, compiler: bool) -> Result<()> {
+    fn open(
+        bytes: &[u8],
+        compiler: bool,
+    ) -> std::result::Result<anova_vfs::archive::Archive<'_>, i64> {
+        if compiler {
+            anova_vfs::archive::Archive::new_compiler(bytes)
+        } else {
+            anova_vfs::archive::Archive::new(bytes)
+        }
+    }
     let mut names = BTreeSet::new();
-    let mut parsed = anova_vfs::archive::Archive::new(archive)
-        .map_err(|error| format!("Invalid seed archive: {error}"))?;
+    let mut parsed =
+        open(archive, compiler).map_err(|error| format!("Invalid seed archive: {error}"))?;
     while let Some(entry) = parsed
         .entry()
         .map_err(|error| format!("Seed entry: {error}"))?
@@ -69,8 +88,8 @@ pub(super) fn append_inputs(archive: &mut Vec<u8>, files: &Files) -> Result<()> 
         toolchain::append(archive, 1, name, bytes);
     }
     // Validate entry counts, path lengths and component bounds before starting QEMU.
-    let mut parsed = anova_vfs::archive::Archive::new(archive)
-        .map_err(|error| format!("Kernel archive limit: {error}"))?;
+    let mut parsed =
+        open(archive, compiler).map_err(|error| format!("Kernel archive limit: {error}"))?;
     while parsed
         .entry()
         .map_err(|error| format!("Kernel archive entry: {error}"))?

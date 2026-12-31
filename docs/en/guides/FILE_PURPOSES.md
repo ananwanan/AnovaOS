@@ -575,6 +575,8 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `docs/en/validation/M18.4.md` | Track exact M18 artifact comparison and repeat/recovery scope per component. |
 | `docs/zh-CN/validation/M18.4.md` | Translate repeat/recovery evidence and component-specific limits. |
 | `docs/assets/validation/M18_IMAGE_LOCAL.json` | Preserve verified image, extraction and six-boot recovery records with artifact identities and raw logs. |
+| `docs/assets/validation/M18_STAGE0_LOCAL.json` | Retain verified stage0 input, output, resource, diagnostic and reboot records and the separate host graph. |
+| `docs/assets/validation/M18_CARGO_SUBSET.json` | Record the host platform probe and native link declarations for both graphs. |
 | `docs/assets/validation/M18_LLVM_LOCAL.json` | Preserve the verified LLVM source closure, exact outputs and four-boot build/failure/recovery logs. |
 | `user/linux/busybox-bootstrap.config` | Select the static BusyBox applets specific to the M18 GCC configure profile. |
 | `ports/bootstrap/m18_gcc_source.py` | Verify the source archive and stage only the declared unmodified GCC build-entry files. |
@@ -590,6 +592,31 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `ports/bootstrap/image-build.c` | Stream the bounded guest-built UEFI/Limine ISO from explicitly supplied inputs and control publication. |
 | `ports/bootstrap/test_image_build.py` | Check image writer bytes, independent ISO extraction and negative host fixtures. |
 | `xtask/src/m18_image.rs` | Verify retained guest-kernel evidence, drive separate image construction and boot checks, and retain proofs. |
+| `ports/bootstrap/m18_cargo_tree.py` | Resolve and measure two Cargo musl package graphs on the host with the prescribed offline seed. Optionally build cargo-platform. |
+| `tests/guest/m18/cargo_subset.rs` | Use the host or guest platform library for target matching and malformed configuration rejection. |
+| `ports/bootstrap/m18_stage0.py` | Authenticate the prescribed toolchain and prepare the lexer or isolated Cargo platform workspace with locked vendors. |
+| `ports/bootstrap/test_m18_stage0.py` | Reject changed stage0 inputs, unsafe member paths, redirected runs and vendor drift. |
+| `tests/guest/m18/lexer/Cargo.toml` | Define an isolated external consumer of the staged release lexer. |
+| `tests/guest/m18/lexer/Cargo.lock` | Pin the generated offline fixture graph and three upstream registry checksums. |
+| `tests/guest/m18/lexer/src/main.rs` | Assert upstream token kinds, byte lengths and malformed-input flags. |
+| `tests/guest/m18/stage0.sh` | Drive the guest stage0 build, failure probes and reboot relink. |
+| `xtask/src/m18_stage0.rs` | Drive the two-disk stage0 lexer gate and the separate Cargo platform build and reboot relink. |
+| `tests/guest/m18/platform.sh` | Build serde and cargo-platform offline, then link and reuse the consumer on guest ext4. |
+| `xtask/src/m18_build.rs` | Prepare and run compiler disk copies, bind receipts to inputs, resume, repeat, compare and recover. |
+| `xtask/src/m18_artifacts.rs` | Stream published artifacts from stopped disks and check their formats, identities and recovered bytes. |
+| `xtask/src/m18_component.rs` | Retain interrupted and restored publications for the demangler, lexer and platform library. |
+| `user/linux/m18_guard.c` | Sync and publish candidates, interrupt a copy and resume from its verified prefix. |
+| `ports/bootstrap/m18_recover.sh` | Trigger component-specific failures and reuse the retained toolchain after reboot. |
+| `ports/bootstrap/m18_gcc.py` | Select GCC release files, arithmetic inputs and guest launcher and consumer sources. |
+| `ports/bootstrap/m18_gcc.sh` | Build and publish three GCC generations and compare stage2 and stage3 outputs. |
+| `ports/bootstrap/m18_gcc_driver.c` | Launch the selected guest GCC/G++ generation with the M11 sysroot and binutils. |
+| `ports/bootstrap/m18_build.py` | Stage the selected M18 compiler profile, inherited tools and source inputs on a work disk. |
+| `ports/bootstrap/m18_compiler.py` | Prepare Rust bootstrap, standard library and compiler sources with their offline dependencies. |
+| `ports/bootstrap/m18_compiler.sh` | Run guest Cargo for bootstrap, std, two compiler generations and their consumers. |
+| `ports/bootstrap/m18_backend.py` | Use host CMake and Ninja to prepare the X86 LLVM configuration and ordered guest commands. |
+| `ports/bootstrap/m18_backend.sh` | Run LLVM build steps inside the guest and retain progress for resumed builds. |
+| `ports/bootstrap/m18_cargo.py` | Prepare Cargo's locked workspace, vendor trees and guest OpenSSL build graph. |
+| `ports/bootstrap/m18_cargo.sh` | Build Cargo offline in the guest, retain diagnostics and publish the executable. |
 | `ports/bootstrap/m18_llvm.py` | Authenticate the release archive and select the audited standalone demangle sources. |
 | `tests/guest/m18/llvm_demangle.cpp` | Exercise the guest-built demangle archive across the selected supported symbol families and an invalid name. |
 | `tests/guest/m18/llvm_demangle.sh` | Compile the upstream demangle sources, link and run the fixture, and retain original failures. |

@@ -69,6 +69,73 @@ LLVM、rustc、Cargo、标准库和链接器身份。完整 LLVM 构建需要可
 两轮构建的归档和夹具精确匹配，真实语法/链接失败及全新启动重链接后保留旧字节。宿主实测的
 最大汇编中间产物超过 1 MiB tmpfs 文件上限，编译采用 `-pipe`。
 
+### 指定的 stage0 和 Rust 词法分析器
+
+`cargo xtask m18-stage0-test` 校验 Rust 1.90.0 完整源码归档及 `src/stage0`，从中读取三个
+musl 包的 URL 和摘要。在单独的 `/rs` 放入官方 1.89.0 rustc、Cargo、std、CRT 和 rust-lld。
+宿主剥离驱动库和链接器的非必要符号，加入 M11 锁定的展开库，在 `/rs/licenses` 保留发行声明。
+继续遵守 [M11 再分发限制](../third-party/m11.md)。宿主提供既有启动器和静态 BusyBox。
+guest 无网卡，不引入 M12 工具树或预编译词法库。只读输入包含未修改的 `compiler/rustc_lexer`、
+Rust 许可证、发行锁文件，以及 `memchr` 2.7.5、`unicode-properties` 0.1.3 和 `unicode-xid` 0.2.6
+的完整 vendor 目录。校验包和各文件的摘要。仅构建库依赖图，不包含上游开发测试和 `expect-test`。
+
+使用两块独立的 64 MiB JBD2 ext4 工作盘，每盘有 16,384 个块、4,096 个 inode 和 8 MiB 日志。
+每次 q35/TCG 启动使用单 BSP、3 GiB 内存、单任务编译，限时 900 秒。rustc 存活时检查 COM1
+能否在 5 秒内响应。限制额外采样页帧为 524,288、堆 16 MiB、VFS 2,048 槽、任务 32 槽、每进程
+32 个 FD。采样不代表精确峰值 RSS。将成功分配峰值和停机用量与超级块交叉核对，执行只读 e2fsck。
+
+guest 先运行多线程 std 夹具，再由 Cargo 以 `--offline --frozen` 构建词法库和调用程序。重启后
+验证错误 Rust 源码和缺失离线依赖均被拒绝，直接用保留的词法库重新链接并执行两个调用程序。
+检查诊断、退出码和此前全部工作文件的字节。跨盘比较四个 rlib、std 夹具及两个词法程序。
+实测见 [M18.2](../validation/M18.2.md)。工具、链接器和标准库仍使用继承的二进制文件。
+完整编译器阶段还需要 bootstrap 程序及其依赖图。
+
+### 实验性组件构建
+
+`cargo xtask m18-platform` 单独取出 Cargo 平台解析库和 serde。guest 离线构建两个库并链接
+调用程序，第二次启动时复用工作盘重新链接。此前的宿主探测与指定种子的词法库证据各自保留。
+
+`cargo xtask m18-build prepare PROFILE` 在 `build/m18-build/run-N/` 下准备锁定的发行源码、
+显式 Linux-musl 盘标记和所选脚本。宿主在 `inputs/INPUTS.json` 中记录源码和工具摘要，在
+`prepared.json` 中记录镜像身份和资源预算。所有配置继承 M11 和 BusyBox。Rust 构建使用
+发行版指定的 1.89.0 musl 种子。每个 QEMU 会话使用单 BSP、3 GiB 内存、TCG、无网络、
+单个构建任务。工作盘使用 4 KiB 块及 8 MiB 内部日志。下表是初始预算，尚无实测数据。
+
+| 配置 | 工作盘 | inode | 会话时限 | guest 构建目标 |
+| --- | ---: | ---: | ---: | --- |
+| `gcc` | 4 GiB | 65,536 | 168 小时 | 三代 GCC/G++ 及 stage2/stage3 比较 |
+| `bootstrap` | 2 GiB | 32,768 | 24 小时 | 使用独立锁文件的 Rust 引导程序 |
+| `std` | 2 GiB | 32,768 | 24 小时 | 从 1.90.0 标准库工作区构建 Linux-musl sysroot |
+| `cargo` | 8 GiB | 131,072 | 72 小时 | 启用 `all-static` 的 Cargo 0.91.0 和原生库 |
+| `backend` | 8 GiB | 131,072 | 168 小时 | X86 库、TableGen、llvm-config、llc 和 lld |
+| `rustc` | 32 GiB | 262,144 | 480 小时 | 后端、引导程序、stage0 标准库、stage1 和 stage2 编译器及标准库 |
+| `toolchain` | 32 GiB | 262,144 | 552 小时 | `rustc` 全部内容以及用 stage2 编译的 Cargo |
+
+GCC 路线保留 M11 运行库和宿主准备的算术库，在同一个构建路径用三套全新对象目录执行
+`all-gcc`。guest 构建的启动器按 `ANOVA_GCC_STAGE` 选择上一代编译器。每代使用自己的
+C、C++ 前端和 collect2，使用只读的 M11 汇编器及链接器别名，分别构建并运行两个示例。
+末两代的驱动、前端、collect2、specs 和两个应用须逐项一致。未封存的对象目录保留后重建，
+只有已封存且输入和产物校验值匹配的阶段可以复用。目标运行库仍为继承输入。
+
+宿主 CMake 和 Ninja 配置 LLVM 并排列命令顺序。guest 使用 TableGen 和工具链生成 X86
+归档及 LLD。每次续建都按相同的源码和命令清单检查之前依次完成的产物。编译器工作区
+保留 `rustc-main`，将 `rustc_driver` 构建为 rlib，在最终链接时引入 LLVM 静态库，
+并保留原始发行文件供对照。1.89.0 种子 Cargo 直接驱动构建，不执行上游 `x.py`。两代
+编译器分别构建自己的标准库。CRT、musl 和展开库仍为继承输入。Cargo 配置使用宿主
+Perl 和 make 准备 OpenSSL 输入，在 guest 内构建静态库。详见[工具链](../guides/TOOLCHAINS.md)。
+
+`cargo xtask m18-build run run-N` 将初始盘复制到新的 `attempt-M/`。末尾可加已有
+`attempt-M`，改从该次停机工作盘复制。每轮绑定对应的镜像及输入清单。`attempt.json`
+记录来源盘和停机盘的 SHA-256、每次启动的状态、可取得的资源与存储计数、日志路径及摘要。
+成功时将工具和库导出到 `outputs/`，在 `artifacts.json` 记录执行权限、大小和摘要。
+宿主将可执行文件当作数据读取。失败时保留原盘和日志。
+
+`repeat` 从初始盘分别启动两轮全新构建。`compare` 只接受同一运行目录中两轮不同且成功的
+干净构建。两者都逐路径保存差异，包含缺失文件。`recover` 在成功盘的独立副本上触发
+各组件的错误，在发布进程同步 4 KiB 后将其中断，再检查单文件上限和目标目录冲突。
+第二次启动时接续复制并使用保留的工具。每次恢复启动限时一小时，宿主将两次停机清单
+分别与原始产物比较。上述配置均待执行。
+
 ## 在 guest 内构建启动镜像
 
 M18.3 首批配置使用独立检查过的保留 guest 基础内核，以及现有 UEFI/Limine 光盘引导路线。

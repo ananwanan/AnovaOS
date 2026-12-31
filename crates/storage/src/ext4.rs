@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Read checked ext4 extents and stage bounded mutations with optional synchronous JBD2 recovery.
 //! Default mounts remain readonly; writable admission additionally audits allocation and namespace ownership.
+//! Compiler workspaces explicitly opt into a second group descriptor block.
 //! Name lookup validates every directory record while reading each block once per scan.
 mod audit;
 mod directory;
@@ -16,6 +17,8 @@ use anova_abi::*;
 pub const BLOCK: usize = 4096;
 pub const MAX_FILE: usize = 256 * 1024 * 1024;
 pub const MAX_GROUPS: u32 = 128;
+const COMPILER_GROUPS: u32 = 256;
+const COMPILER_INODES: u32 = 262_144;
 const MAX_EXTENTS: usize = 1024;
 const MAX_TREE_BLOCKS: usize = 64;
 
@@ -122,9 +125,19 @@ pub struct Ext4 {
 
 impl Ext4 {
     pub fn mount(device: Box<dyn BlockDevice>) -> Result<Self, i64> {
-        Self::mount_inner(device, false)
+        Self::mount_inner(device, false, false)
     }
-    fn mount_inner(mut device: Box<dyn BlockDevice>, recover: bool) -> Result<Self, i64> {
+
+    /// Host-side inspection only. No replay or writes on a prepared or stopped compiler disk.
+    pub fn inspect_compiler_disk(device: Box<dyn BlockDevice>) -> Result<Self, i64> {
+        Self::mount_inner(device, false, true)
+    }
+
+    fn mount_inner(
+        mut device: Box<dyn BlockDevice>,
+        recover: bool,
+        compiler: bool,
+    ) -> Result<Self, i64> {
         let mut bytes = buffer()?;
         read_block(&mut *device, 0, &mut bytes)?;
         let s = &bytes[1024..2048];
@@ -177,7 +190,13 @@ impl Ext4 {
             return Err(INVALID_FILESYSTEM);
         }
         let count = blocks.div_ceil(bpg);
-        if count > MAX_GROUPS || count.checked_mul(ipg) != Some(inodes) {
+        let large_workspace = compiler && journaled && inodes <= COMPILER_INODES;
+        let max_groups = if large_workspace {
+            COMPILER_GROUPS
+        } else {
+            MAX_GROUPS
+        };
+        if count > max_groups || count.checked_mul(ipg) != Some(inodes) {
             return Err(INVALID_FILESYSTEM);
         }
         let descriptors = (count * 32).div_ceil(BLOCK as u32);

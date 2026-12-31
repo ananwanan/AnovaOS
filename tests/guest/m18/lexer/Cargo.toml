@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Link the release lexer as an external path dependency in the prepared guest tree.
+[package]
+name = "check-lexer"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+rustc_lexer = { path = "../compiler/rustc_lexer" }
+
+[profile.dev]
+debug = 0
+strip = "symbols"
+incremental = false

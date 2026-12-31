@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-# Shares checked sector I/O and the deliberately restricted ext2 disk format with host tests.
+# Shares checked sector I/O and restricted ext2 and ext4 profiles with host tools.
 [package]
 name = "anova-storage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[features]
+compiler-workspace = []
 
 [dependencies]
 anova-abi = { path = "../abi" }

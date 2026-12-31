@@ -88,7 +88,7 @@ fn seed_ownership(source: &Path, prefix: &str, output: &mut File) -> Result<()> 
     Ok(())
 }
 
-fn format_image(path: &Path, source: &Path, blocks: u64, inodes: u64) -> Result<()> {
+pub(super) fn format_image(path: &Path, source: &Path, blocks: u64, inodes: u64) -> Result<()> {
     let version = Command::new("mke2fs").arg("-V").output()?;
     if !version.status.success()
         || !String::from_utf8_lossy(&version.stderr).starts_with("mke2fs 1.47.0 ")
@@ -113,7 +113,8 @@ fn format_image(path: &Path, source: &Path, blocks: u64, inodes: u64) -> Result<
                 "-I",
                 "256",
                 "-g",
-                "8192",
+                // Keep existing disk geometry. Use full groups for the large compiler disks.
+                if blocks > 8192 * 128 { "32768" } else { "8192" },
                 "-N",
                 &inodes.to_string(),
                 "-m",

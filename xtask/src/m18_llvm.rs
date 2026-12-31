@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Build and independently verify the Rust-fork LLVM demangler on two fresh guest work disks.
 //! Host work admits locked sources and seed tools, drives QEMU and inspects guest outputs.
+//! Optional recovery interrupts publication of the archive before the original reboot checks.
 use super::*;
 use anova_storage::{ext4::Ext4, filesystem::Filesystem};
 use bootstrap::{checked, hash, hashes, resource_summary};
@@ -33,6 +34,12 @@ const LIMITS: [(&str, u64); 5] = [
     ("occupied_slots_peak", 32),
     ("fd_per_process_peak", 32),
 ];
+const PUBLICATION: m18_component::Publication = m18_component::Publication {
+    artifact: "llvm-demangle/libLLVMDemangle.a",
+    seconds: SESSION_SECONDS,
+    limits: &LIMITS,
+    rejection: None,
+};
 const SOURCE_FIXTURES: [(&str, &str); 2] = [
     ("tests/guest/m18/llvm_demangle.cpp", "check.cpp"),
     ("tests/guest/m18/llvm_demangle.sh", "build.sh"),
@@ -138,8 +145,16 @@ fn verify_outputs(work: &Path, files: &Files, sources: &Value) -> Result<BTreeSe
     Ok(compiled_sources)
 }
 
-fn session(root: &Path, iso: &Path, disk_path: &Path, name: &str, build: bool) -> Result<Value> {
+fn session(
+    root: &Path,
+    iso: &Path,
+    disk_path: &Path,
+    name: &str,
+    build: bool,
+    resume: Option<&str>,
+) -> Result<Value> {
     let mut steps = Vec::new();
+    m18_component::resume(&mut steps, resume);
     let first = if build { "build" } else { "recover" };
     checked(
         &mut steps,
@@ -215,14 +230,31 @@ fn round(
     work: &Path,
     name: &str,
     sources: &Value,
+    guarded: bool,
 ) -> Result<(Value, Files)> {
     fs::create_dir(work)?;
     let disk_path = work.join("work.ext4");
     foundation_journal::create(root, &disk_path, true)?;
-    let build = session(root, iso, &disk_path, &format!("{name}-build"), true)?;
+    let build = session(root, iso, &disk_path, &format!("{name}-build"), true, None)?;
     let first = inspect(&disk_path)?;
     let compiled_sources = verify_outputs(work, &first, sources)?;
-    let reboot = session(root, iso, &disk_path, &format!("{name}-reboot"), false)?;
+    let reboot = m18_component::reboot(
+        root,
+        iso,
+        &disk_path,
+        name,
+        guarded.then_some(&PUBLICATION),
+        |source| {
+            session(
+                root,
+                iso,
+                &disk_path,
+                &format!("{name}-reboot"),
+                false,
+                source,
+            )
+        },
+    )?;
     let mut after = inspect(&disk_path)?;
     let syntax = after
         .remove("syntax.log")
@@ -257,7 +289,7 @@ fn round(
         "syntax_log_sha256": hash(&syntax),
         "link_log_sha256": hash(&link),
         "exact_artifact_and_work_file_retention": true,
-        "e2fsck": "clean after both boots",
+        "e2fsck": if guarded { "clean after all three boots" } else { "clean after both boots" },
     });
     fs::write(
         work.join("result.json"),
@@ -267,6 +299,14 @@ fn round(
 }
 
 pub fn verify(root: &Path) -> Result<()> {
+    run(root, false)
+}
+
+pub fn recover(root: &Path) -> Result<()> {
+    run(root, true)
+}
+
+fn run(root: &Path, guarded: bool) -> Result<()> {
     command(Command::new("python3").arg(root.join("ports/bootstrap/m18_llvm.py")))?;
     apps::build(root, false)?;
     let mut archive = fs::read(toolchain::pack(root)?)?;
@@ -288,6 +328,9 @@ pub fn verify(root: &Path) -> Result<()> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let work = base.join(format!("run-{stamp}"));
     fs::create_dir(&work)?;
+    let publication = guarded
+        .then(|| PUBLICATION.prepare(root, &work, &mut archive))
+        .transpose()?;
     let packed = work.join("initramfs.anovafs");
     fs::write(&packed, &archive)?;
     let initramfs_entries = u32::from_le_bytes(archive[8..12].try_into()?);
@@ -308,7 +351,7 @@ pub fn verify(root: &Path) -> Result<()> {
     .chain(SOURCE_FIXTURES.map(|(path, _)| path))
     .map(|path| Ok((path.into(), fs::read(root.join(path))?)))
     .collect::<Result<_>>()?;
-    let prepared = json!({
+    let mut prepared = json!({
         "profile": "LLVMDemangle 20.1.8 Rust fork standalone guest reconstruction",
         "build_host_target": "AnovaOS Linux x86_64 musl compatibility personality",
         "source": manifest,
@@ -335,6 +378,9 @@ pub fn verify(root: &Path) -> Result<()> {
         },
         "measurement_scope": "Successful-mutation ext4 block/inode peaks and scheduler-boundary resource samples; neither exact RSS nor uncommitted transaction storage.",
     });
+    if let Some(publication) = publication {
+        prepared["publication_recovery"] = publication;
+    }
     fs::write(
         work.join("prepared.json"),
         serde_json::to_vec_pretty(&prepared)?,
@@ -345,6 +391,7 @@ pub fn verify(root: &Path) -> Result<()> {
         &work.join("round-a"),
         &format!("m18-llvm-{stamp}-a"),
         &manifest,
+        guarded,
     )?;
     let (round_b, artifacts_b) = round(
         root,
@@ -352,9 +399,10 @@ pub fn verify(root: &Path) -> Result<()> {
         &work.join("round-b"),
         &format!("m18-llvm-{stamp}-b"),
         &manifest,
+        guarded,
     )?;
     let identical = artifacts_a == artifacts_b;
-    let report = json!({
+    let mut report = json!({
         "result": if identical { "ok" } else { "artifact bytes differ" },
         "prepared": prepared,
         "rounds": [round_a, round_b],
@@ -362,6 +410,18 @@ pub fn verify(root: &Path) -> Result<()> {
         "workspace": work,
         "scope": "Standalone LLVM demangling library; LLVM backend, rustc, Cargo, std and linker reconstruction are separate.",
     });
+    if guarded {
+        report["artifact_differences"] = json!(m18_component::differences(
+            &round_a,
+            &round_b,
+            "artifact_sha256"
+        )?);
+        report["work_file_differences"] = json!(m18_component::differences(
+            &round_a,
+            &round_b,
+            "work_files_sha256"
+        )?);
+    }
     fs::write(
         work.join("result.json"),
         serde_json::to_vec_pretty(&report)?,

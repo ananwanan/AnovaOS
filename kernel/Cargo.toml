@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Builds the bare-metal kernel, opt-in resource sampling and isolated QEMU regression injections.
+# Build the bare-metal kernel, opt-in compiler workspace and isolated QEMU injections.
 [package]
 name = "anova-kernel"
 version.workspace = true
@@ -38,6 +38,13 @@ usb-input-test = ["xhci"]
 usb-recovery-test = ["usb-input-test"]
 usb-test-control-timeout = ["xhci", "qemu-test"]
 usb-test-control-stall = ["xhci", "qemu-test"]
+compiler-workspace = [
+    "ext4-write",
+    "bootstrap-metrics",
+    "anova-storage/compiler-workspace",
+    "anova-elf/compiler-workspace",
+    "anova-vfs/compiler-workspace",
+]
 ext4-write = []
 bootstrap-metrics = []
 graphics = ["dep:anova-graphics", "dep:anova-input"]

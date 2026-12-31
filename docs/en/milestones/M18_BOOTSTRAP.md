@@ -89,6 +89,95 @@ real syntax/link failures and fresh-boot relinking. The compile uses `-pipe` bec
 assembly intermediate measured on the host exceeds the 1 MiB tmpfs file bound.
 See [M18.2 evidence](../validation/M18.2.md) for executed results and remaining Rust components.
 
+### Prescribed stage0 and the Rust lexer
+
+`cargo xtask m18-stage0-test` authenticates the complete Rust 1.90.0 source archive and
+`src/stage0` before reading the three musl package URLs and hashes. It stages the
+official 1.89.0 rustc, Cargo, std, CRT and rust-lld in a private `/rs`. The host strips
+the driver library and linker and adds the locked M11 unwinder. The distribution notices
+remain under `/rs/licenses`. Keep the [M11 redistribution limits](../third-party/m11.md).
+The host provides the existing launcher and static BusyBox. The guest has no NIC, M12
+tool tree or prebuilt lexer. Its read-only inputs include the unchanged
+`compiler/rustc_lexer`, Rust licenses, release lock and complete vendor directories for
+`memchr` 2.7.5, `unicode-properties` 0.1.3 and `unicode-xid` 0.2.6. Their package and
+file checksums must match. Only the library graph is selected. Upstream dev tests and
+`expect-test` are outside this profile.
+
+Each of two independent 64 MiB JBD2 ext4 disks has 16,384 blocks, 4,096 inodes and an
+8 MiB journal. Each q35/TCG session uses one BSP, 3 GiB RAM, one build job and a
+900-second deadline. Check COM1 within 5 seconds while rustc is live. Enforce the
+524,288 additional sampled frame ceiling, 16 MiB heap, 2,048 VFS slots, 32 task slots
+and 32 FDs per process. Sampling cannot establish exact RSS. Cross-check successful
+allocation peaks and stopped counts against the superblock, and require read-only e2fsck.
+
+The guest runs a threaded std fixture, then Cargo builds the lexer and its consumer
+with `--offline --frozen`. On reboot, reject broken Rust and a missing offline dependency,
+relink directly against the retained lexer and execute both consumers. Check diagnostic
+text, exit codes and all prior work bytes. Compare the four rlibs, std fixture and
+both lexer executables across disks. See [M18.2](../validation/M18.2.md) for results.
+The host tools, linker and standard library remain inherited binaries. A complete
+compiler stage still needs the bootstrap program and its dependency graph.
+
+### Experimental component builds
+
+`cargo xtask m18-platform` isolates Cargo's platform parser and serde from the full
+Cargo graph. The guest builds the libraries offline and links a consumer. A second
+boot reuses the same work disk and links the consumer again. The earlier host probe
+and the prescribed lexer evidence have separate scopes.
+
+`cargo xtask m18-build prepare PROFILE` stages the pinned distribution, an explicit
+Linux-musl disk marker and selected scripts under `build/m18-build/run-N/`.
+The host records source and tool digests in `inputs/INPUTS.json` and image identity
+and resource budgets in `prepared.json`. All profiles inherit M11 and BusyBox.
+Rust jobs use the release's 1.89.0 musl seed. Each QEMU session has one BSP, 3 GiB
+of RAM, TCG, no network and one build job. The work disk uses 4 KiB blocks and an
+8 MiB internal journal. These are initial budgets with no measurements yet.
+
+| Profile | Disk | Inodes | Session | Guest build |
+| --- | ---: | ---: | ---: | --- |
+| `gcc` | 4 GiB | 65,536 | 168 h | Three GCC/G++ generations and a stage2/stage3 comparison |
+| `bootstrap` | 2 GiB | 32,768 | 24 h | Rust bootstrap executable with its own lock |
+| `std` | 2 GiB | 32,768 | 24 h | Linux-musl sysroot from the 1.90.0 library workspace |
+| `cargo` | 8 GiB | 131,072 | 72 h | Cargo 0.91.0 with `all-static` and native libraries |
+| `backend` | 8 GiB | 131,072 | 168 h | X86 libraries, TableGen, llvm-config, llc and lld |
+| `rustc` | 32 GiB | 262,144 | 480 h | Backend, bootstrap, stage0 std, stage1 and stage2 compilers and std |
+| `toolchain` | 32 GiB | 262,144 | 552 h | Same as `rustc` plus Cargo compiled with stage2 |
+
+The GCC route uses host-prepared arithmetic libraries and the M11 runtime and runs three
+`all-gcc` graphs in fresh object trees at the same build path. A guest-built launcher
+selects the preceding compiler through `ANOVA_GCC_STAGE`. Each generation selects
+its own C and C++ frontends and collect2, uses immutable M11 assembler and linker
+aliases, and builds and runs both consumers. The last two generations must match
+on the drivers, frontends, collect2, specs and both applications. An incomplete
+object tree is preserved and rebuilt. Only sealed stages with matching inputs and
+outputs may be reused. This profile covers the compiler, with target libraries inherited.
+
+Host CMake and Ninja configure and order the LLVM graph. Guest TableGen and the
+guest toolchain produce the X86 archives and LLD. Each checkpoint covers an ordered
+prefix of outputs with the same source and command inventory. The compiler projection
+keeps `rustc-main`, builds `rustc_driver` as an rlib and delays static LLVM linkage until
+the final link. The original release inputs remain available for comparison. The
+1.89.0 Cargo seed drives builds directly without upstream `x.py`. The two compiler
+generations each build their own standard library. The CRT, musl and unwinder stay
+inherited. The Cargo profiles use host Perl and make to prepare OpenSSL inputs and
+build the static libraries inside the guest. See [toolchains](../guides/TOOLCHAINS.md).
+
+`cargo xtask m18-build run run-N` copies the seed into a new `attempt-M/`. Supplying
+an earlier `attempt-M` copies that stopped build instead. Each attempt belongs to a
+specific prepared image and input inventory. Its `attempt.json` records the source
+and stopped disk SHA-256, per-boot status, resource and storage counters when available,
+and log paths and hashes. Successful builds export tools and libraries under `outputs/`
+with guest execute bits, sizes and hashes recorded in `artifacts.json`. Executables are
+inspected as data on the host. Failures leave the original disk and logs intact.
+
+`repeat` starts two new builds from the seed. `compare` accepts only distinct, successful
+clean builds of the same run. Both retain path-by-path differences, including missing
+files. `recover` takes a private copy of a successful build, exercises component-specific
+rejections and interrupts a publisher after a synced 4 KiB prefix. It checks the
+per-file limit and a conflicting destination directory. A second boot resumes the
+copy and uses the retained tools. Each recovery boot has a one-hour limit. The host
+compares both stopped inventories to the original. These profiles await execution.
+
 ## Guest construction of the boot image
 
 The first M18.3 profile uses an independently verified retained guest-built base kernel and

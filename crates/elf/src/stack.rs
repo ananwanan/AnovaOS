@@ -8,6 +8,8 @@ use anova_abi::{
 };
 
 const PAGE_BYTES: usize = 4096;
+// Two 64 KiB Linux string vectors plus terminators, pointer tables, auxv and alignment.
+pub const COMPILER_STARTUP_BYTES: usize = 144 * 1024;
 const NATIVE_ARG_LIMIT: usize = 64;
 const NATIVE_STRING_BYTES: usize = 1023;
 
@@ -17,12 +19,12 @@ struct StackPage<'a> {
     cursor: usize,
 }
 impl<'a> StackPage<'a> {
-    fn new(page: &'a mut [u8], top: u64) -> Result<Self, Error> {
+    fn new(page: &'a mut [u8], top: u64, maximum: usize) -> Result<Self, Error> {
         let base = top.checked_sub(page.len() as u64).ok_or(Error::Arguments)?;
         if top & (PAGE_BYTES as u64 - 1) != 0
             || UserAddr(base).checked_end(page.len()) != Some(top)
             || page.is_empty()
-            || page.len() > 32768
+            || page.len() > maximum
             || !page.len().is_multiple_of(PAGE_BYTES)
         {
             return Err(Error::Arguments);
@@ -81,7 +83,7 @@ pub fn build(args: &[&str], page: &mut [u8], top: u64) -> Result<u64, Error> {
     if args.is_empty() || args.len() > NATIVE_ARG_LIMIT {
         return Err(Error::Arguments);
     }
-    let mut stack = StackPage::new(page, top)?;
+    let mut stack = StackPage::new(page, top, 32768)?;
     let argv = stack.strings::<NATIVE_ARG_LIMIT>(args, NATIVE_STRING_BYTES)?;
     stack.finish(&argv[..args.len()], &[], &[])
 }
@@ -121,7 +123,12 @@ pub fn build_linux_interpreter(
     if args.is_empty() {
         return Err(Error::Arguments);
     }
-    let mut stack = StackPage::new(page, top)?;
+    let maximum = if cfg!(feature = "compiler-workspace") {
+        COMPILER_STARTUP_BYTES
+    } else {
+        32768
+    };
+    let mut stack = StackPage::new(page, top, maximum)?;
     let argv = stack.strings::<VECTOR_LIMIT>(args, EXEC_STRING_BYTES)?;
     let envp = stack.strings::<VECTOR_LIMIT>(env, EXEC_STRING_BYTES)?;
     let random = stack.bytes(&random)?;

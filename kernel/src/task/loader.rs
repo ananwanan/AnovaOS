@@ -134,7 +134,22 @@ fn load_image(
     let entry = interpreter
         .as_ref()
         .map_or(image.entry, |(_, elf)| elf.entry);
+    #[cfg(not(feature = "compiler-workspace"))]
     let mut stack_page = [0; 32768];
+    #[cfg(feature = "compiler-workspace")]
+    let mut stack_page = {
+        let length = if linux {
+            anova_elf::stack::COMPILER_STARTUP_BYTES
+        } else {
+            32768
+        };
+        let mut bytes = alloc::vec::Vec::new();
+        bytes
+            .try_reserve_exact(length)
+            .map_err(|_| anova_memory::Error::OutOfMemory)?;
+        bytes.resize(length, 0);
+        bytes
+    };
     let stack = if linux {
         let mut random = [0; 16];
         super::linux::random(&mut random).map_err(LoadError::Entropy)?;

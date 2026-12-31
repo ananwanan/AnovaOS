@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Decode the project-owned ANOVAFS1 archive using checked byte ranges, never casts.
 //! Entries are parent-first absolute UTF-8 paths; payloads remain borrowed from boot RAM.
+//! Only an explicit compiler image may use the higher entry count for combined seed tools.
 use anova_abi::INVALID_ARGUMENT;
 
 pub const MAGIC: &[u8; 8] = b"ANOVAFS1";
@@ -22,11 +23,20 @@ pub struct Archive<'a> {
 }
 impl<'a> Archive<'a> {
     pub fn new(bytes: &'a [u8]) -> Result<Self, i64> {
+        Self::bounded(bytes, 2_048)
+    }
+
+    /// Share admission between the host packer and the opt-in compiler kernel.
+    pub fn new_compiler(bytes: &'a [u8]) -> Result<Self, i64> {
+        Self::bounded(bytes, 4_096)
+    }
+
+    fn bounded(bytes: &'a [u8], entry_limit: usize) -> Result<Self, i64> {
         if bytes.len() < 12 || &bytes[..8] != MAGIC {
             return Err(INVALID_ARGUMENT);
         }
         let count = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-        if count > 2048 {
+        if count > entry_limit {
             return Err(INVALID_ARGUMENT);
         }
         Ok(Self {

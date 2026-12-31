@@ -77,3 +77,29 @@ C/C++ 源码及生成器输入。
 门禁校验保留内核的来源，随后导出、提取和启动两份匹配的 guest UEFI/Limine 镜像。
 独立压力及重启会话保留用户数据与旧 ISO。已验收输入及宿主继续承担的准备和检查见
 [M18.3](../../docs/zh-CN/validation/M18.3.md)。
+
+## M18 指定 Rust 引导工具与词法分析器
+
+每次 `cargo xtask m18-stage0-test` 都在新目录调用 `m18_stage0.py`，校验源码锁、上游 stage0
+文件、二进制归档及 GCC 展开库输入，并按发行和夹具锁文件校验三个 vendor 库。guest 用离线
+Cargo 编译未修改的上游词法库和这些依赖。运行 `python3 ports/bootstrap/test_m18_stage0.py`
+验证本地拒绝场景。参阅 [M18 配置](../../docs/zh-CN/milestones/M18_BOOTSTRAP.md)。
+
+`python3 ports/bootstrap/m18_cargo_tree.py` 在有 musl 的 Linux x86_64 宿主分别解析 Cargo 默认
+和 `all-static` 的普通及构建依赖图，校验所选 vendor 目录，写入 `build/m18-stage0/cargo-tree.json`。
+该宿主包清单不代表 guest 已重建 Cargo。
+
+`python3 ports/bootstrap/m18_cargo_tree.py --build-subset` 使用指定的 musl stage0 和原始 Cargo 工作区锁文件，结果写入 `build/m18-stage0/cargo-subset.json`。
+
+## M18 实验性构建
+
+`cargo xtask m18-platform` 单独构建 Cargo 平台库和 serde。大型配置先通过
+`cargo xtask toolchain-build` 准备 M11，再运行 `cargo xtask m18-build prepare PROFILE`，
+其中配置为 `gcc`、`bootstrap`、`std`、`cargo`、`backend`、`rustc` 或 `toolchain`。
+使用输出的目录名执行 `cargo xtask m18-build run run-N [attempt-M]`。
+请一并保留初始盘、源码清单、构建记录、日志和导出产物。
+
+`m18_build.py` 准备所选源码及配方。`m18_gcc`、`m18_cargo`、`m18_backend` 和
+`m18_compiler` 四个 Python 模块为各自的 guest shell 脚本提供输入。`m18_recover.sh`
+在独立副本上触发失败并复用工具。预算、继承项和尚未执行的 `repeat`、`compare`、
+`recover` 命令见[构建约定](../../docs/zh-CN/milestones/M18_BOOTSTRAP.md)。

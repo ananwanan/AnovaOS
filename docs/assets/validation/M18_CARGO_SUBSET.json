@@ -1,0 +1,62 @@
+{
+  "cargo_lock_sha256": "c113adb01308fd138de56878f405ab3ff057330f47b7f6f2ff40540ac629d5c9",
+  "cargo_version": "cargo 1.89.0 (c24e10642 2025-06-23)",
+  "native_links": {
+    "all-static": {
+      "curl-sys-0.4.82+curl-8.14.1": "curl",
+      "libgit2-sys-0.18.2+1.9.1": "git2",
+      "libnghttp2-sys-0.1.11+1.64.0": "nghttp2",
+      "libsqlite3-sys-0.34.0": "sqlite3",
+      "libssh2-sys-0.3.1": "ssh2",
+      "libz-sys-1.1.22": "z",
+      "openssl-sys-0.9.109": "openssl"
+    },
+    "default": {
+      "curl-sys-0.4.82+curl-8.14.1": "curl",
+      "libgit2-sys-0.18.2+1.9.1": "git2",
+      "libnghttp2-sys-0.1.11+1.64.0": "nghttp2",
+      "libsqlite3-sys-0.34.0": "sqlite3",
+      "libssh2-sys-0.3.1": "ssh2",
+      "libz-sys-1.1.22": "z",
+      "openssl-sys-0.9.109": "openssl"
+    }
+  },
+  "purpose": "Host-only offline cargo-platform execution and declared native links for Cargo graphs.",
+  "rustc_version": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "script_sha256": "bf608d0a642b5e6b194af3a26c8a8b59715615f332ea0604d915edad3f7f12dc",
+  "source": {
+    "name": "rustc-1.90.0-src.tar.xz",
+    "root": "rustc-1.90.0-src",
+    "sha256": "6bfeaddd90ffda2f063492b092bfed925c4b8c701579baf4b1316e021470daac",
+    "sha256_url": "https://static.rust-lang.org/dist/2025-09-18/rustc-1.90.0-src.tar.xz.sha256",
+    "url": "https://static.rust-lang.org/dist/2025-09-18/rustc-1.90.0-src.tar.xz"
+  },
+  "subset": {
+    "bytes": 16882024,
+    "execution": "host musl",
+    "features": {
+      "cargo-platform-0.3.1": [],
+      "serde-1.0.219": [
+        "default",
+        "std"
+      ]
+    },
+    "files": 35,
+    "fixture_sha256": "d89121d668509c240404a10490c9261185ac7640b276dd08eaaabafd7aea7550",
+    "full_registry_directory_bytes": 528313,
+    "full_registry_directory_files": 29,
+    "largest": 5420112,
+    "largest_path": "x86_64-unknown-linux-musl/debug/deps/libserde-94305a1bea0d0bd3.rlib",
+    "local": [
+      "cargo-platform-0.3.1"
+    ],
+    "native_links": {},
+    "packages": 2,
+    "probe_sha256": "8372d854efaa85c83acc31dd1b6ba69b6f40eba2e8ae56644c809b67b3b268cf",
+    "registry": 1,
+    "registry_packages": [
+      "serde-1.0.219"
+    ]
+  },
+  "target": "x86_64-unknown-linux-musl"
+}

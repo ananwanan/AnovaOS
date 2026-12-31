@@ -303,3 +303,17 @@ The tested QEMU model and fault scope are recorded in [USB validation](validatio
 TT selection has host tests; high-speed TT traffic, low-speed physical devices, USB3 hubs,
 64-byte physical controller contexts, LEDs and arbitrary HID layouts remain unverified.
 Neither the Linux ABI nor the frozen native/GUI public ABI changes.
+
+## M18.2 prescribed Rust tools
+
+The separate Linux-musl profile runs official rustc and Cargo 1.89.0, matching std and
+rust-lld. It supports the frozen offline Rust 1.90.0 lexer graph, a threaded std
+application and direct relinking. POSIX record locks remain unavailable. Cargo's
+cache bookkeeping emits a warning. See [the measured profile](validation/M18.2.md).
+
+The new `m18-platform` and `m18-build` recipes are untested. Only the latter selects
+the extended [compiler workspace](milestones/M18_BOOTSTRAP.md). The 256 MiB ext4
+file limit, 32 task slots, 32 descriptors per process and single-BSP execution still
+apply. The new paths target X86 LLVM and LLD, GCC stage2/stage3, two rustc
+generations and Cargo with guest-built static OpenSSL. CMake, Ninja and Perl run
+on the host during preparation. Native AnovaOS std and general Linux compatibility remain separate.

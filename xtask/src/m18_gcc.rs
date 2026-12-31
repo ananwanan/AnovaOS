@@ -15,7 +15,7 @@ const UART_WAIT: &str = "[M18:GCC:UART] waiting";
 const UART_ACK: &str = "[M18:GCC:UART] configure-live";
 const ARITHMETIC: &str = "[M18:GCC:ARITHMETIC] gmp=42 mpfr=42 mpc=42+1i";
 const EXEC_BOUNDS: &str = "[M18:GCC:EXEC] success";
-const BINUTILS_ALIASES: [(&str, &str); 2] = [
+pub(super) const BINUTILS_ALIASES: [(&str, &str); 2] = [
     ("/m18-gcc/tools/as", "/tc/bin/as"),
     ("/m18-gcc/tools/real-ld", "/tc/bin/ld"),
 ];

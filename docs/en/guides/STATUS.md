@@ -3,6 +3,23 @@
 
 **English** | [简体中文](../../zh-CN/guides/STATUS.md)
 
+## M18.2 prescribed Rust stage0 and lexer (2026-12-27)
+
+Two clean Linux-musl work disks produced identical `rustc_lexer` libraries, three
+dependency libraries and three executables with the release-prescribed 1.89.0 seed.
+Both reboots exercised syntax and offline dependency errors, retained outputs and
+relinking. The host resolved Cargo's default and all-static package graphs and ran
+an offline consumer of `cargo-platform 0.3.1` and `serde 1.0.219`.
+
+The new `m18-platform` command targets the guest build, serde build script and reboot
+relink. Experimental `m18-build` profiles separate preparation from execution on
+copies of an ext4 disk. They cover GCC through stage3, X86 LLVM/LLD, the Rust
+bootstrap tool, std, two rustc generations and Cargo with its native dependencies.
+The runner supports resumption, clean comparisons and publication recovery.
+Neither command nor the new component `--recovery` option has been run. Full compiler, linker, std and
+Cargo reconstruction still require independent evidence.
+See [development commands](DEVELOPMENT.md), [M18.2](../validation/M18.2.md) and [M18.4](../validation/M18.4.md).
+
 ## Desktop boot diagnostics (2026-11-22)
 
 A normal desktop keeps its windows visible when both input devices are unavailable. Read the boot snapshot with `cat /boot.log` on COM1. To enable copies on a writable virtio work disk, run `mkdir /persist/logs` once before the next boot. See the [follow-up checks](../validation/M17.1.md).
@@ -439,9 +456,9 @@ bounds recorded here. Native limits remain separate.
 Continue with the independently scoped M18 prerequisites. M16 remote CI
 remains paused by owner request.
 
-For GCC, extend the measured build-entry source closure and retain each observed shell,
-arithmetic dependency and storage/inode/VFS limit before attempting the first compiler
-stage. The supported M18.3 base optical image has local acceptance. Native libc/std,
+For Cargo, select a bounded subset of the resolved musl graph and measure its native
+build tools and storage needs. Track GCC stage2/stage3 independently. The supported
+M18.3 base optical image has local acceptance. Native libc/std,
 GUI-enabled kernel rebuilding and broader graphics/runtime/hardware support remain independent.
 
 The following paragraphs preserve the accepted stage details and explain the

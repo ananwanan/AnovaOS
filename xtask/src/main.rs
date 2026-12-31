@@ -31,9 +31,12 @@ mod gui_sdk;
 mod gui_sdk_build;
 mod input;
 mod linux;
+mod m18_build;
+mod m18_component;
 mod m18_gcc;
 mod m18_image;
 mod m18_llvm;
+mod m18_stage0;
 mod network;
 mod packages;
 mod pty_terminal;
@@ -73,6 +76,7 @@ enum Mode {
     Normal,
     Ext4Write,
     Foundation,
+    CompilerWorkspace,
     Bootstrap,
     Graphics,
     Xhci,
@@ -113,6 +117,7 @@ impl Mode {
             Self::Normal => "normal",
             Self::Ext4Write => "ext4-write",
             Self::Foundation => "foundation",
+            Self::CompilerWorkspace => "m18-build",
             Self::Bootstrap => "bootstrap",
             Self::Graphics => "graphics",
             Self::Xhci => "xhci",
@@ -152,6 +157,7 @@ impl Mode {
             Self::Normal => None,
             Self::Ext4Write => Some("ext4-write"),
             Self::Foundation => Some("ext4-write,bootstrap-metrics"),
+            Self::CompilerWorkspace => Some("compiler-workspace"),
             Self::Bootstrap => Some("bootstrap-metrics"),
             Self::Graphics => Some("graphics"),
             Self::Xhci | Self::XhciEmpty | Self::XhciAbsent | Self::XhciPacket => {
@@ -268,6 +274,10 @@ fn execute() -> Result<()> {
             | "ext4-journal-image"
             | "ext4-image"
             | "ext4-migrate"
+            | "m18-llvm-test"
+            | "m18-stage0-test"
+            | "m18-platform"
+            | "m18-build"
             | "m18-gcc-test"
             | "m18-image-test"
     ) && args.len() > 1
@@ -472,7 +482,22 @@ fn execute() -> Result<()> {
         "bootstrap-gcc-test" => bootstrap_gcc::verify(&root),
         "m18-gcc-test" => m18_gcc::verify(&root, &args[1..]),
         "m18-image-test" => m18_image::verify(&root, &args[1..]),
-        "m18-llvm-test" => m18_llvm::verify(&root),
+        "m18-llvm-test" => match &args[1..] {
+            [] => m18_llvm::verify(&root),
+            [option] if option == "--recovery" => m18_llvm::recover(&root),
+            _ => Err("Usage: cargo xtask m18-llvm-test [--recovery]".into()),
+        },
+        "m18-stage0-test" => match &args[1..] {
+            [] => m18_stage0::verify(&root),
+            [option] if option == "--recovery" => m18_stage0::recover(&root),
+            _ => Err("Usage: cargo xtask m18-stage0-test [--recovery]".into()),
+        },
+        "m18-platform" => match &args[1..] {
+            [] => m18_stage0::platform(&root),
+            [option] if option == "--recovery" => m18_stage0::recover_platform(&root),
+            _ => Err("Usage: cargo xtask m18-platform [--recovery]".into()),
+        },
+        "m18-build" => m18_build::execute(&root, &args[1..]),
         "bootstrap-rust-test" => bootstrap_rust::verify(&root),
         "bootstrap-kernel-test" => bootstrap_kernel::verify(&root),
         "bootstrap-repeat-test" => bootstrap_repeat::verify(&root),
@@ -621,7 +646,7 @@ fn execute() -> Result<()> {
         }
         "help" | "--help" | "-h" => {
             println!(
-                "AnovaOS host tools\n\n  cargo xtask doctor\n  cargo xtask fetch\n  cargo xtask build\n  cargo xtask image\n  cargo xtask run [--graphics | --gui | --gui-sdk | --desktop] [--network] [--toolchain | --rust] [--disk build/disks/NAME.ext2]\n  cargo xtask smoke [--case CASE] [--timeout-secs 1..300]\n  cargo xtask verify\n  cargo xtask test-host\n  cargo xtask test-compat\n  cargo xtask trace-compat\n  cargo xtask apps\n  cargo xtask check-apps\n  cargo xtask check-files\n  cargo xtask network-test\n  cargo xtask package-test\n  cargo xtask sdk\n  cargo xtask app-new <c|cpp|rust> PROJECT\n  cargo xtask app-build PROJECT\n  cargo xtask app-pack MANIFEST OUTPUT\n  cargo xtask app-image PACKAGE SHA256\n  cargo xtask app-run PACKAGE SHA256 [--disk build/disks/NAME.ext2]\n  cargo xtask app-test\n  cargo xtask sdk-test\n  cargo xtask package-v2-test\n  cargo xtask diagnostics-test\n  cargo xtask symbolize ELF [--base 0xBIAS] ADDRESS... | --log LOG [--pid PID]\n  cargo xtask toolchain-build\n  cargo xtask toolchain-image\n  cargo xtask toolchain-test\n  cargo xtask bootstrap-prepare\n  cargo xtask bootstrap-test\n  cargo xtask bootstrap-gcc-test\n  cargo xtask bootstrap-rust-test\n  cargo xtask bootstrap-kernel-test\n  cargo xtask bootstrap-repeat-test\n  cargo xtask m18-gcc-test [--entry]\n  cargo xtask m18-llvm-test\n  cargo xtask m18-image-test REPORT GUEST_ELF\n  cargo xtask rust-build\n  cargo xtask rust-image\n  cargo xtask rust-cross-test\n  cargo xtask rust-runtime-test\n  cargo xtask rust-test\n  cargo xtask rust-online-test\n  cargo xtask rust-public-test\n  cargo xtask terminal-test\n  cargo xtask root-image [--linux] build/disks/NAME.ext2\n  cargo xtask persistence-test\n  cargo xtask foundation-test\n  cargo xtask foundation-write-test\n  cargo xtask foundation-journal-test\n  cargo xtask foundation-migrate-test\n  cargo xtask foundation-capacity-test\n  cargo xtask ext4-journal-image [--linux] build/disks/NAME.ext4\n  cargo xtask ext4-migrate build/disks/SOURCE.ext2 build/disks/NEW.ext4\n  cargo xtask ext4-image [--linux] build/disks/NAME.ext4\n  cargo xtask run --ext4-write [--toolchain] --disk build/disks/NAME.ext4\n  cargo xtask graphics-image\n  cargo xtask graphics-test\n  cargo xtask gpu-test\n  cargo xtask gpu-fallback-test\n  cargo xtask input-test\n  cargo xtask xhci-test\n  cargo xtask xhci-packet-test\n  cargo xtask usb-image\n  cargo xtask usb-input-test [--boot]\n  cargo xtask usb-hotplug-test\n  cargo xtask usb-recovery-test\n  cargo xtask usb-diagnostics-test\n  cargo xtask desktop-build\n  cargo xtask desktop-image\n  cargo xtask desktop-development-image\n  cargo xtask desktop-test\n  cargo xtask desktop-monitor-test\n  cargo xtask desktop-workflow-test [--case c|cpp|rust]\n  cargo xtask desktop-build-test\n  cargo xtask desktop-files-test\n  cargo xtask desktop-files-fault-test [--case NAME]\n  cargo xtask desktop-pty-test [--without-toolchain]\n  cargo xtask terminal-image [--toolchain]\n  cargo xtask run --desktop [--usb] [--toolchain | --rust] [--disk build/disks/work.ext4]\n  cargo xtask gui-image\n  cargo xtask gui-test\n  cargo xtask gui-sdk\n  cargo xtask gui-sdk-image\n  cargo xtask gui-sdk-test\n  cargo xtask gui-sdk-replay\n\nCASE: boot, ioapic-id-mismatch, panic, timeout, invalid-opcode, general-protection, page-fault, double-fault, stack-guard, read-only, no-execute, direct-no-execute, unmapped, oom.\nOutputs stay in build/; run uses disposable OVMF variables and a temporary data disk unless --disk is explicit. Use guest shutdown for persistent images. TCG is mandatory."
+                "AnovaOS host tools\n\n  cargo xtask doctor\n  cargo xtask fetch\n  cargo xtask build\n  cargo xtask image\n  cargo xtask run [--graphics | --gui | --gui-sdk | --desktop] [--network] [--toolchain | --rust] [--disk build/disks/NAME.ext2]\n  cargo xtask smoke [--case CASE] [--timeout-secs 1..300]\n  cargo xtask verify\n  cargo xtask test-host\n  cargo xtask test-compat\n  cargo xtask trace-compat\n  cargo xtask apps\n  cargo xtask check-apps\n  cargo xtask check-files\n  cargo xtask network-test\n  cargo xtask package-test\n  cargo xtask sdk\n  cargo xtask app-new <c|cpp|rust> PROJECT\n  cargo xtask app-build PROJECT\n  cargo xtask app-pack MANIFEST OUTPUT\n  cargo xtask app-image PACKAGE SHA256\n  cargo xtask app-run PACKAGE SHA256 [--disk build/disks/NAME.ext2]\n  cargo xtask app-test\n  cargo xtask sdk-test\n  cargo xtask package-v2-test\n  cargo xtask diagnostics-test\n  cargo xtask symbolize ELF [--base 0xBIAS] ADDRESS... | --log LOG [--pid PID]\n  cargo xtask toolchain-build\n  cargo xtask toolchain-image\n  cargo xtask toolchain-test\n  cargo xtask bootstrap-prepare\n  cargo xtask bootstrap-test\n  cargo xtask bootstrap-gcc-test\n  cargo xtask bootstrap-rust-test\n  cargo xtask bootstrap-kernel-test\n  cargo xtask bootstrap-repeat-test\n  cargo xtask m18-gcc-test [--entry]\n  cargo xtask m18-llvm-test [--recovery]\n  cargo xtask m18-stage0-test [--recovery]\n  cargo xtask m18-platform [--recovery]\n  cargo xtask m18-build prepare <gcc|bootstrap|std|cargo|backend|rustc|toolchain>\n  cargo xtask m18-build run RUN [ATTEMPT]\n  cargo xtask m18-build repeat RUN\n  cargo xtask m18-build compare RUN FIRST SECOND\n  cargo xtask m18-build recover RUN ATTEMPT\n  cargo xtask m18-image-test REPORT GUEST_ELF\n  cargo xtask rust-build\n  cargo xtask rust-image\n  cargo xtask rust-cross-test\n  cargo xtask rust-runtime-test\n  cargo xtask rust-test\n  cargo xtask rust-online-test\n  cargo xtask rust-public-test\n  cargo xtask terminal-test\n  cargo xtask root-image [--linux] build/disks/NAME.ext2\n  cargo xtask persistence-test\n  cargo xtask foundation-test\n  cargo xtask foundation-write-test\n  cargo xtask foundation-journal-test\n  cargo xtask foundation-migrate-test\n  cargo xtask foundation-capacity-test\n  cargo xtask ext4-journal-image [--linux] build/disks/NAME.ext4\n  cargo xtask ext4-migrate build/disks/SOURCE.ext2 build/disks/NEW.ext4\n  cargo xtask ext4-image [--linux] build/disks/NAME.ext4\n  cargo xtask run --ext4-write [--toolchain] --disk build/disks/NAME.ext4\n  cargo xtask graphics-image\n  cargo xtask graphics-test\n  cargo xtask gpu-test\n  cargo xtask gpu-fallback-test\n  cargo xtask input-test\n  cargo xtask xhci-test\n  cargo xtask xhci-packet-test\n  cargo xtask usb-image\n  cargo xtask usb-input-test [--boot]\n  cargo xtask usb-hotplug-test\n  cargo xtask usb-recovery-test\n  cargo xtask usb-diagnostics-test\n  cargo xtask desktop-build\n  cargo xtask desktop-image\n  cargo xtask desktop-development-image\n  cargo xtask desktop-test\n  cargo xtask desktop-monitor-test\n  cargo xtask desktop-workflow-test [--case c|cpp|rust]\n  cargo xtask desktop-build-test\n  cargo xtask desktop-files-test\n  cargo xtask desktop-files-fault-test [--case NAME]\n  cargo xtask desktop-pty-test [--without-toolchain]\n  cargo xtask terminal-image [--toolchain]\n  cargo xtask run --desktop [--usb] [--toolchain | --rust] [--disk build/disks/work.ext4]\n  cargo xtask gui-image\n  cargo xtask gui-test\n  cargo xtask gui-sdk\n  cargo xtask gui-sdk-image\n  cargo xtask gui-sdk-test\n  cargo xtask gui-sdk-replay\n\nCASE: boot, ioapic-id-mismatch, panic, timeout, invalid-opcode, general-protection, page-fault, double-fault, stack-guard, read-only, no-execute, direct-no-execute, unmapped, oom.\nOutputs stay in build/; run uses disposable OVMF variables and a temporary data disk unless --disk is explicit. Use guest shutdown for persistent images. TCG is mandatory."
             );
             Ok(())
         }
@@ -891,7 +916,7 @@ fn image_archive(root: &Path, mode: Mode, archive: Option<&Path>) -> Result<Path
     let kernel = build(root, mode)?;
     let name = if mode == Mode::Ext4Write && archive.is_some() {
         "ext4-write-devel"
-    } else if mode == Mode::Bootstrap {
+    } else if matches!(mode, Mode::Bootstrap | Mode::CompilerWorkspace) {
         mode.name()
     } else if archive.is_some() {
         "devel"
@@ -1030,6 +1055,8 @@ fn qemu_disk(
                 || name == "anova-bootstrap-kernel-seed.iso"
                 || name == "anova-bootstrap-kernel-guest.iso"
                 || name == "anova-m18-llvm.iso"
+                || name == "anova-m18-stage0.iso"
+                || name == "anova-m18-build.iso"
         }) {
             "3G"
         } else if iso.file_name().is_some_and(|name| {
