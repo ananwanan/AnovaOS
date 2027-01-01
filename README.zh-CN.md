@@ -9,6 +9,13 @@
 宿主编译工具现采用增量 UART 日志扫描，并流式读取选中的源码归档成员，限制成员元数据驻留。
 回归结果与测量边界见 [M18.4 验证](docs/zh-CN/validation/M18.4.md#宿主工具优化2027-01-01)。
 
+编译任务的宿主和虚拟机停止后，可通过 `cargo xtask m18-build checkpoint RUN ATTEMPT`
+保存中断检查点。新建 GCC 工作区在复用阶段前核对实际源码和算术库字节。
+详见[恢复命令](docs/zh-CN/guides/DEVELOPMENT.md)。
+
+Linux 普通文件标量写入现与读取共用有界 16 KiB 传输路径，支持 binutils 完成归档复制。
+详见[兼容性边界](docs/zh-CN/COMPATIBILITY.md)。
+
 日常开发以 **`dev`** 为基线，Pull Request 也以其为目标；`main` 保留阶段验收后的稳定快照。
 项目仓库：[ananwanan/AnovaOS](https://github.com/ananwanan/AnovaOS)。
 

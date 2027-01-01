@@ -494,8 +494,9 @@ contracts after M16/M17, independently for each [M18 route](milestones/M18_BOOTS
 - [ ] M18.4: repeat accepted component builds from clean workspaces and test failure/reboot
   recovery, preserving previous tools and kernels and all observed artifact differences.
   The base image, `LLVMDemangle` and `rustc_lexer` passed their respective repeat and
-  recovery scenarios. The new `repeat`, `compare`, `recover` and component `--recovery`
-  routes still require execution. [Evidence](validation/M18.4.md)
+  recovery scenarios. LLVM publication `--recovery` now passes six boots with exact retained
+  bytes. Full-compiler `repeat`/`compare`/`recover` and lexer/platform publication recovery
+  still require execution. [Evidence](validation/M18.4.md)
 
 M18.3 may use existing guest compilers without waiting for M18.1/M18.2. If a compiler route is
 still infeasible, retain the assessment and blocker; do not mark construction accepted.

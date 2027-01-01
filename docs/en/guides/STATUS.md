@@ -10,8 +10,15 @@ and complete-status handling. Compiler source selection streams archive members 
 consumed metadata. Targeted regressions and the six-boot QEMU persistence/device-failure
 gate pass; bounded host measurements are recorded in [M18.4](../validation/M18.4.md#host-tooling-optimization-2027-01-01).
 Full compiler construction, new M18 recovery paths, remote CI and hardware remain independent.
-Resumption still requires a completed attempt receipt; abrupt host termination before receipt
-publication has no automatic recovery route. See [development](DEVELOPMENT.md).
+The follow-up adds explicit `m18-build checkpoint` admission for new interrupted attempts,
+with pre-boot identity records, a runner/QEMU lease and journal checks on a private copy.
+GCC stage reuse verifies selected source/arithmetic bytes, and fresh LLVM source preparation
+no longer fails on a missing `Path` import. Legacy interrupted attempts without start records
+remain ineligible. See [development](DEVELOPMENT.md) and the follow-up evidence in [M18.4](../validation/M18.4.md).
+
+A fresh LLVM run also exposed an 8 KiB archive-copy failure caused by the 4 KiB scalar
+write cap. Regular-file reads and writes now share bounded 16 KiB page transfers. The
+old/new-kernel archive replay and complete Linux compatibility gate pass; see [M18.4](../validation/M18.4.md).
 
 ## M18.2 prescribed Rust stage0 and lexer (2026-12-27)
 
@@ -26,8 +33,9 @@ relink. Experimental `m18-build` profiles separate preparation from execution on
 copies of an ext4 disk. They cover GCC through stage3, X86 LLVM/LLD, the Rust
 bootstrap tool, std, two rustc generations and Cargo with its native dependencies.
 The runner supports resumption, clean comparisons and publication recovery.
-Neither command nor the new component `--recovery` option has been run. Full compiler, linker, std and
-Cargo reconstruction still require independent evidence.
+The Cargo platform and full compiler recipes remain unexecuted. LLVM `--recovery` now passes
+its two-disk/six-boot profile; stage0/platform publication recovery still await execution.
+Full compiler, linker, std and Cargo reconstruction require independent evidence.
 See [development commands](DEVELOPMENT.md), [M18.2](../validation/M18.2.md) and [M18.4](../validation/M18.4.md).
 
 ## Desktop boot diagnostics (2026-11-22)

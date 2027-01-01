@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Implement the bounded Linux AMD64 personality on the BSP scheduler boundary.
 //! Translate wire formats and backend-specific file bounds; native ABI and scheduling stay independent.
+//! Scalar regular-file reads and writes share bounded page transfers; streams retain native limits.
 //! Linux stream pipe admission supplies the buffer expected by musl's shell heredocs.
 //! Linux exec reads persistent images with bounded buffers before committing the new process image.
 mod io;
@@ -587,13 +588,13 @@ impl Kernel {
                 };
                 if let Some(number) = translated {
                     native.rax = number;
-                    let long_regular_read = f.rax == 0
+                    let long_regular_io = matches!(f.rax, 0 | 1)
                         && f.rdx > MAX_WRITE as u64
                         && self
                             .fs
                             .descriptor_metadata(&p.files, f.rdi)
                             .is_ok_and(|(_, kind, _, _)| kind == 1);
-                    if !long_regular_read && matches!(f.rax, 0 | 1) {
+                    if !long_regular_io && matches!(f.rax, 0 | 1) {
                         native.rdx = native.rdx.min(MAX_WRITE as u64);
                     }
                     let mut transfer = |frame: &TrapFrame| {
@@ -607,8 +608,8 @@ impl Kernel {
                         )
                         .unwrap()
                     };
-                    let result = if long_regular_read {
-                        io::read_regular(native, transfer)
+                    let result = if long_regular_io {
+                        io::transfer_regular(native, transfer)
                     } else {
                         transfer(&native)
                     };

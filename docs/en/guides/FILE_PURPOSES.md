@@ -256,7 +256,7 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `kernel/src/task/bootstrap.rs` | Sample scheduler-instance frame, heap, task, descriptor and namespace use without allocation or a public ABI. |
 | `kernel/src/task/diagnostics.rs` | Copy bounded user frame-pointer chains safely and report captured fault registers and resources. |
 | `kernel/src/task/linux.rs` | Dispatch bounded Linux calls, select Linux stream capacity and delegate memory, thread, signal and terminal layouts. |
-| `kernel/src/task/linux/io.rs` | Perform bounded regular-file reads and vectored I/O while preserving completed bytes across later buffer faults. |
+| `kernel/src/task/linux/io.rs` | Perform bounded regular-file reads/writes and vectored I/O while preserving completed bytes across later buffer faults. |
 | `kernel/src/task/linux/memory.rs` | Translate bounded mmap/brk/munmap/mprotect, real PROT_NONE/W^X, private file backing and shared anonymous pages. |
 | `kernel/src/task/linux/select.rs` | Implement checked select descriptor sets, true readiness, finite waits, remaining time and interruptible blocking. |
 | `kernel/src/task/linux/signals.rs` | Translate signal actions/masks and addressing, build AMD64 user frames and import checked signal-return state. |
@@ -402,7 +402,7 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `user/linux/network.c` | Execute real Ring 3 TCP/UDP/DNS, timeout, pointer, signal and fd-reuse probes. |
 | `user/linux/pkg.c` | Install/check native packages, validate hashes/ABI/license and maintain persistent alternating commits. |
 | `user/linux/probe.S` | Pass the real Linux startup stack to the freestanding ABI probe with SysV alignment. |
-| `user/linux/probe.c` | Exercise Linux stack, errno, memory, TLS, fork/exec/env/wait, CLOEXEC, SIGPIPE, random and sleep. |
+| `user/linux/probe.c` | Exercise Linux startup, scalar/vector I/O boundaries, file quotas, pipes, memory, TLS and process lifetime. |
 | `user/linux/rust.c` | Configure offline Rust/Cargo execution and the isolated guest sysroot and linker. |
 | `user/linux/shared.c` | Initialized shared-object TLS used by startup linking and dlopen after worker threads already exist. |
 | `user/linux/tls.c` | Fetch bounded HTTPS with mandatory CA/name/date verification and exact negative-test reasons. |
@@ -603,12 +603,14 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `xtask/src/m18_stage0.rs` | Drive the two-disk stage0 lexer gate and the separate Cargo platform build and reboot relink. |
 | `tests/guest/m18/platform.sh` | Build serde and cargo-platform offline, then link and reuse the consumer on guest ext4. |
 | `xtask/src/m18_build.rs` | Prepare and run compiler disk copies, bind receipts to inputs, resume, repeat, compare and recover. |
+| `xtask/src/m18_attempt.rs` | Preserve durable attempt identities and inherited QEMU leases for interrupted-host checkpoints. |
 | `xtask/src/m18_artifacts.rs` | Stream published artifacts from stopped disks and check their formats, identities and recovered bytes. |
 | `xtask/src/m18_component.rs` | Retain interrupted and restored publications for the demangler, lexer and platform library. |
 | `user/linux/m18_guard.c` | Sync and publish candidates, interrupt a copy and resume from its verified prefix. |
 | `ports/bootstrap/m18_recover.sh` | Trigger component-specific failures and reuse the retained toolchain after reboot. |
 | `ports/bootstrap/m18_gcc.py` | Select GCC release files, arithmetic inputs and guest launcher and consumer sources. |
 | `ports/bootstrap/m18_gcc.sh` | Build and publish three GCC generations and compare stage2 and stage3 outputs. |
+| `ports/bootstrap/test_m18_gcc.py` | Reject changed or missing GCC checkpoint inputs while retaining prior outputs. |
 | `ports/bootstrap/m18_gcc_driver.c` | Launch the selected guest GCC/G++ generation with the M11 sysroot and binutils. |
 | `ports/bootstrap/m18_build.py` | Stage the selected M18 compiler profile, inherited tools and source inputs on a work disk. |
 | `ports/bootstrap/m18_compiler.py` | Prepare Rust bootstrap, standard library and compiler sources with their offline dependencies. |
@@ -617,6 +619,7 @@ New shared assets are listed here when actual images/diagrams are introduced.
 | `ports/bootstrap/m18_backend.sh` | Run LLVM build steps inside the guest and retain progress for resumed builds. |
 | `ports/bootstrap/m18_cargo.py` | Prepare Cargo's locked workspace, vendor trees and guest OpenSSL build graph. |
 | `ports/bootstrap/m18_cargo.sh` | Build Cargo offline in the guest, retain diagnostics and publish the executable. |
+| `ports/bootstrap/test_m18_llvm.py` | Exercise fresh and cached LLVM preparation and retain failed input evidence. |
 | `ports/bootstrap/m18_llvm.py` | Authenticate the release archive and select the audited standalone demangle sources. |
 | `tests/guest/m18/llvm_demangle.cpp` | Exercise the guest-built demangle archive across the selected supported symbol families and an invalid name. |
 | `tests/guest/m18/llvm_demangle.sh` | Compile the upstream demangle sources, link and run the fixture, and retain original failures. |

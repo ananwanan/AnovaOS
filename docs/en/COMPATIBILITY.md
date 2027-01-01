@@ -282,9 +282,11 @@ Linux `mkdir` accepts trailing slashes and returns `EEXIST` after resolving an
 existing `.` or `..` directory or the root. Missing and non-directory prefixes
 retain `ENOENT` and `ENOTDIR`, respectively.
 
-Linux scalar `read` on regular files can deliver up to 16 KiB per call using
-page-bounded checked copies. EOF returns the available prefix. A later invalid
-page returns the completed bytes and advances the shared offset by that count.
+Linux scalar `read` and `write` on regular files transfer up to 16 KiB per call using
+page-bounded checked copies. EOF, a short backend transfer or a later fault returns the
+completed prefix and advances the shared offset by exactly that count. A first-page
+fault returns `EFAULT` without changing file bytes or the offset. Native scalar I/O and
+Linux streams retain their existing 4 KiB transfer limit; file capacities are unchanged.
 
 For a Linux ELF with a `.tbss`-only TLS template, the checked file and mapped
 memory bounds still apply. The TLS offset need only correspond to the virtual

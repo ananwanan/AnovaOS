@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Prepare offline compiler workspaces and run or resume guest builds on private disk copies.
+//! Checkpoint interrupted host attempts only after the runner and QEMU release their shared lease.
 //! Only the opt-in build kernel admits large inode tables and compiler argument vectors.
 use super::*;
 use anova_storage::{ext4::Ext4, filesystem::Filesystem};
@@ -335,9 +336,7 @@ impl Workspace {
         })
     }
 
-    fn receipt(&self, id: &str) -> Result<(PathBuf, Value)> {
-        let attempt = existing(&self.path, "attempt-", id)?;
-        let receipt = record(&attempt.join("attempt.json"))?;
+    fn identity(&self, receipt: &Value, id: &str) -> Result<()> {
         if receipt["run"] != self.run
             || receipt["attempt"] != id
             || receipt["profile"] != self.name
@@ -346,12 +345,30 @@ impl Workspace {
         {
             return Err("Checkpoint does not belong to this prepared build".into());
         }
-        Ok((attempt, receipt))
+        Ok(())
+    }
+
+    fn receipt(&self, id: &str) -> Result<(PathBuf, Value, m18_attempt::Lease)> {
+        let attempt = existing(&self.path, "attempt-", id)?;
+        let receipt = record(&attempt.join("attempt.json"))?;
+        self.identity(&receipt, id)?;
+        // Completed receipts predate leases. Admit them through the original identity
+        // and disk checks, but never invent a start record for a legacy interrupted run.
+        let lock = attempt.join("attempt.lock");
+        let lease = if lock.try_exists()? {
+            m18_attempt::Lease::acquire(&lock)?
+        } else {
+            m18_attempt::Lease::create(&lock)?
+        };
+        if receipt.get("checkpoint").is_some() && receipt["checkpoint"]["ready"] != true {
+            return Err("Interrupted checkpoint failed validation and cannot be resumed".into());
+        }
+        Ok((attempt, receipt, lease))
     }
 
     /// Use the stopped disk as the authority, even if exported host files were edited.
     fn previous_outputs(&self, id: &str, clean: bool) -> Result<artifacts::Files> {
-        let (path, receipt) = self.receipt(id)?;
+        let (path, receipt, _lease) = self.receipt(id)?;
         if receipt["exit_code"] != 0
             || !receipt["error"].is_null()
             || (clean
@@ -385,29 +402,95 @@ impl Workspace {
     }
 
     fn copy_disk(&self, previous: Option<&str>, phase: &str) -> Result<Attempt> {
-        let (source, expected) = if let Some(id) = previous {
-            let (prior, receipt) = self.receipt(id)?;
-            (
-                prior.join(DISK),
+        if let Some(id) = previous {
+            let (prior, receipt, _lease) = self.receipt(id)?;
+            self.copy_attempt(
+                &prior.join(DISK),
                 receipt["disk_sha256"]
                     .as_str()
-                    .ok_or("Missing disk digest")?
-                    .to_owned(),
+                    .ok_or("Missing disk digest")?,
+                previous,
+                phase,
             )
         } else {
-            (self.path.join(DISK), self.seed.clone())
-        };
+            self.copy_attempt(&self.path.join(DISK), &self.seed, None, phase)
+        }
+    }
+
+    fn copy_attempt(
+        &self,
+        source: &Path,
+        expected: &str,
+        previous: Option<&str>,
+        phase: &str,
+    ) -> Result<Attempt> {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let id = format!("attempt-{stamp}");
         let path = self.path.join(&id);
         fs::create_dir(&path)?;
-        self.copy_stopped_disk(&source, &path.join(DISK), &expected)?;
+        let lease = m18_attempt::Lease::create(&path.join("attempt.lock"))?;
+        self.copy_stopped_disk(source, &path.join(DISK), expected)?;
+        File::open(path.join(DISK))?.sync_all()?;
         let receipt = json!({
             "run":self.run, "attempt":id, "profile":self.name, "previous":previous,
             "phase":phase, "source_sha256":expected, "prepared_sha256":self.prepared,
             "sessions":[], "error":null,
         });
-        Ok(Attempt { path, id, receipt })
+        m18_attempt::publish(&path.join("attempt.start.json"), &receipt)?;
+        Ok(Attempt {
+            path,
+            id,
+            receipt,
+            lease,
+        })
+    }
+
+    /// Seal a resumable failed checkpoint without modifying or claiming success for the
+    /// interrupted source. Its lease is held across hashing, copying and journal checks.
+    fn checkpoint(&self, id: &str) -> Result<String> {
+        let source = existing(&self.path, "attempt-", id)?;
+        let _lease = m18_attempt::Lease::acquire(&source.join("attempt.lock"))?;
+        if source.join("attempt.json").try_exists()? {
+            return Err(
+                "Attempt already has a final receipt; use m18-build run RUN ATTEMPT".into(),
+            );
+        }
+        let start = record(&source.join("attempt.start.json"))?;
+        self.identity(&start, id)?;
+        if !start["sessions"].as_array().is_some_and(Vec::is_empty)
+            || !start["error"].is_null()
+            || start["source_sha256"].as_str().is_none()
+        {
+            return Err("Invalid interrupted-attempt start record".into());
+        }
+        let original = digest(&source.join(DISK))?;
+        let mut attempt =
+            self.copy_attempt(&source.join(DISK), &original, Some(id), "checkpointing")?;
+        attempt.receipt["checkpoint"] = json!({
+            "ready": false, "interrupted_attempt": id,
+            "start_sha256": digest(&source.join("attempt.start.json"))?,
+            "original_disk_sha256": original,
+        });
+        let result = (|| -> Result<()> {
+            attempt.receipt["checkpoint"]["checks"] = m18_attempt::replay(&attempt.path)?;
+            attempt.receipt["checkpoint"]["replayed_disk_sha256"] =
+                json!(digest(&attempt.path.join(DISK))?);
+            if digest(&source.join(DISK))? != original {
+                return Err("Interrupted source changed during checkpoint creation".into());
+            }
+            attempt.receipt["phase"] = json!("build");
+            attempt.receipt["checkpoint"]["ready"] = json!(true);
+            attempt.receipt["error"] =
+                json!("Host attempt interrupted; guest build has not been validated");
+            attempt.receipt["exit_code"] = Value::Null;
+            Ok(())
+        })();
+        attempt.finish(result)?;
+        println!(
+            "Checkpointed interrupted attempt {id}. Resume with cargo xtask m18-build run {} {}",
+            self.run, attempt.id
+        );
+        Ok(attempt.id)
     }
 
     fn build(&self, root: &Path, previous: Option<&str>) -> Result<String> {
@@ -494,6 +577,7 @@ struct Attempt {
     path: PathBuf,
     id: String,
     receipt: Value,
+    lease: m18_attempt::Lease,
 }
 
 impl Attempt {
@@ -515,8 +599,10 @@ impl Attempt {
             ("anova> ", b"shutdown\r"),
         ];
         let disk = self.path.join(DISK);
+        self.receipt["active_session"] = json!(action);
+        m18_attempt::publish(&self.path.join("attempt.progress.json"), &self.receipt)?;
         let start = Instant::now();
-        let result = disk::session_observed(
+        let result = disk::session_observed_leased(
             root,
             &workspace.path.join(ISO),
             &disk,
@@ -527,6 +613,7 @@ impl Attempt {
             true,
             seconds,
             false,
+            Some(&self.lease),
         );
         let mut session = json!({
             "action": action, "seconds_limit": seconds,
@@ -601,6 +688,8 @@ impl Attempt {
             .as_array_mut()
             .ok_or("Invalid session inventory")?
             .push(session);
+        self.receipt["active_session"] = Value::Null;
+        m18_attempt::publish(&self.path.join("attempt.progress.json"), &self.receipt)?;
         outcome
     }
 
@@ -614,12 +703,7 @@ impl Attempt {
             Ok(hash) => self.receipt["disk_sha256"] = json!(hash),
             Err(error) => self.receipt["disk_error"] = json!(error.to_string()),
         }
-        let temporary = self.path.join("attempt.json.partial");
-        let mut file = File::create_new(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(&self.receipt)?)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(temporary, self.path.join("attempt.json"))?;
+        m18_attempt::publish(&self.path.join("attempt.json"), &self.receipt)?;
         println!("Stopped compiler attempt: {}", self.path.display());
         result?;
         disk.map(|_| ())
@@ -680,6 +764,301 @@ pub(super) fn execute(root: &Path, args: &[String]) -> Result<()> {
         [action, run, id] if action == "recover" => {
             Workspace::load(root, run)?.recover(root, id)
         }
-        _ => Err("Expected m18-build prepare PROFILE, run RUN [ATTEMPT], repeat RUN, compare RUN FIRST SECOND or recover RUN ATTEMPT".into()),
+        [action, run, id] if action == "checkpoint" => Workspace::load(root, run)?.checkpoint(id).map(drop),
+        _ => Err("Expected m18-build prepare PROFILE, run RUN [ATTEMPT], repeat RUN, compare RUN FIRST SECOND, recover RUN ATTEMPT or checkpoint RUN ATTEMPT".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anova_storage::{BlockDevice, SECTOR};
+    use std::{cell::Cell, rc::Rc};
+
+    fn fixture() -> (Temporary, Workspace) {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = env::temp_dir().join(format!("anova-checkpoint-{}-{stamp}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let workspace = Workspace {
+            path: path.clone(),
+            run: "run-1".into(),
+            name: "bootstrap".into(),
+            prepared: "prepared-identity".into(),
+            seed: "seed-identity".into(),
+            limits: Profile {
+                gib: 1,
+                inodes: 4096,
+                hours: 1,
+            },
+        };
+        (Temporary(path), workspace)
+    }
+
+    fn interrupted(workspace: &Workspace, id: &str) -> (PathBuf, Value) {
+        let path = workspace.path.join(id);
+        fs::create_dir(&path).unwrap();
+        drop(m18_attempt::Lease::create(&path.join("attempt.lock")).unwrap());
+        let start = json!({
+            "run":workspace.run, "attempt":id, "profile":workspace.name,
+            "prepared_sha256":workspace.prepared, "phase":"build", "previous":null,
+            "source_sha256":workspace.seed, "sessions":[], "error":null,
+        });
+        (path, start)
+    }
+
+    #[test]
+    fn checkpoint_rejects_active_final_legacy_and_wrong_identity() {
+        let (_temp, workspace) = fixture();
+        let (path, start) = interrupted(&workspace, "attempt-1");
+        m18_attempt::publish(&path.join("attempt.start.json"), &start).unwrap();
+        let lease = m18_attempt::Lease::acquire(&path.join("attempt.lock")).unwrap();
+        assert!(
+            workspace
+                .checkpoint("attempt-1")
+                .unwrap_err()
+                .to_string()
+                .contains("active")
+        );
+        drop(lease);
+        fs::write(path.join("attempt.json"), b"{}").unwrap();
+        assert!(
+            workspace
+                .checkpoint("attempt-1")
+                .unwrap_err()
+                .to_string()
+                .contains("final receipt")
+        );
+        fs::remove_file(path.join("attempt.json")).unwrap();
+        fs::remove_file(path.join("attempt.start.json")).unwrap();
+        assert!(workspace.checkpoint("attempt-1").is_err());
+        for field in ["run", "attempt", "profile", "prepared_sha256", "phase"] {
+            let mut bad = start.clone();
+            bad[field] = json!("unrelated");
+            m18_attempt::publish(&path.join("attempt.start.json"), &bad).unwrap();
+            assert!(
+                workspace
+                    .checkpoint("attempt-1")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("does not belong"),
+                "{field}"
+            );
+        }
+        let mut copying = start.clone();
+        copying["phase"] = json!("checkpointing");
+        m18_attempt::publish(&path.join("attempt.start.json"), &copying).unwrap();
+        assert!(
+            workspace
+                .checkpoint("attempt-1")
+                .unwrap_err()
+                .to_string()
+                .contains("does not belong")
+        );
+        for (field, value) in [
+            ("sessions", json!([{}])),
+            ("error", json!("failed")),
+            ("source_sha256", Value::Null),
+        ] {
+            let mut bad = start.clone();
+            bad[field] = value;
+            m18_attempt::publish(&path.join("attempt.start.json"), &bad).unwrap();
+            assert!(
+                workspace
+                    .checkpoint("attempt-1")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("Invalid interrupted")
+            );
+        }
+        assert!(workspace.checkpoint("../attempt-1").is_err());
+    }
+
+    #[test]
+    fn failed_completed_receipts_remain_resumable_but_not_baselines() {
+        let (_temp, workspace) = fixture();
+        let (path, mut receipt) = interrupted(&workspace, "attempt-1");
+        receipt["error"] = json!("guest build failed");
+        receipt["exit_code"] = json!(1);
+        m18_attempt::publish(&path.join("attempt.json"), &receipt).unwrap();
+        fs::remove_file(path.join("attempt.lock")).unwrap();
+        assert!(workspace.receipt("attempt-1").is_ok());
+        assert!(path.join("attempt.lock").is_file());
+        assert!(workspace.previous_outputs("attempt-1", false).is_err());
+        assert!(workspace.previous_outputs("attempt-1", true).is_err());
+        receipt["checkpoint"] = json!({"ready":false});
+        m18_attempt::publish(&path.join("attempt.json"), &receipt).unwrap();
+        assert!(
+            workspace
+                .receipt("attempt-1")
+                .unwrap_err()
+                .to_string()
+                .contains("failed validation")
+        );
+    }
+
+    /// Persist the journal commit, then fail before its first home-address write.
+    /// The output is a real interrupted JBD2 transaction, not a manually edited marker.
+    struct CommitCut {
+        image: disk::Image,
+        flushes: Rc<Cell<Option<usize>>>,
+    }
+    impl BlockDevice for CommitCut {
+        fn sectors(&self) -> u64 {
+            self.image.sectors()
+        }
+        fn read_sector(
+            &mut self,
+            sector: u64,
+            bytes: &mut [u8; SECTOR],
+        ) -> std::result::Result<(), i64> {
+            self.image.read_sector(sector, bytes)
+        }
+        fn write_sector(
+            &mut self,
+            sector: u64,
+            bytes: &[u8; SECTOR],
+        ) -> std::result::Result<(), i64> {
+            if self.flushes.get().is_some_and(|n| n >= 4) {
+                return Err(anova_abi::IO_ERROR);
+            }
+            self.image.write_sector(sector, bytes)
+        }
+        fn flush(&mut self) -> std::result::Result<(), i64> {
+            self.image.flush()?;
+            if let Some(n) = self.flushes.get() {
+                self.flushes.set(Some(n + 1));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    #[ignore = "requires supported e2fsprogs; retains a synthetic interrupted filesystem fixture"]
+    fn checkpoint_replays_committed_journal_and_preserves_source() {
+        let (_temp, mut workspace) = fixture();
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/m18-checkpoint-host");
+        fs::create_dir_all(&base).unwrap();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        workspace.path = base.join(format!("run-{stamp}"));
+        fs::create_dir(&workspace.path).unwrap();
+        let (source, start) = interrupted(&workspace, "attempt-1");
+        let seed = workspace.path.join("seed");
+        fs::create_dir(&seed).unwrap();
+        fs::write(seed.join("retained"), b"original user bytes\n").unwrap();
+        foundation_journal::format_image(&source.join(DISK), &seed, 262_144, 4096).unwrap();
+        foundation_write::root_owned_fixture(&source.join(DISK), &["/retained"]).unwrap();
+        let flushes = Rc::new(Cell::new(None));
+        let mut filesystem = Ext4::mount_writable(Box::new(CommitCut {
+            image: disk::Image::open(&source.join(DISK)).unwrap(),
+            flushes: flushes.clone(),
+        }))
+        .unwrap();
+        flushes.set(Some(0));
+        assert!(filesystem.create(2, "committed", false).is_err());
+        assert_eq!(flushes.get(), Some(4));
+        drop(filesystem);
+        let original = digest(&source.join(DISK)).unwrap();
+        fs::write(source.join("serial.log"), b"interrupted host transcript\n").unwrap();
+        m18_attempt::publish(&source.join("attempt.start.json"), &start).unwrap();
+        assert!(
+            Ext4::inspect_compiler_disk(Box::new(disk::Image::open(&source.join(DISK)).unwrap()))
+                .is_err()
+        );
+        let checkpoint = workspace.checkpoint("attempt-1").unwrap();
+        assert_eq!(digest(&source.join(DISK)).unwrap(), original);
+        assert_eq!(
+            fs::read(source.join("serial.log")).unwrap(),
+            b"interrupted host transcript\n"
+        );
+        assert!(!source.join("attempt.json").exists());
+        let (path, receipt, lease) = workspace.receipt(&checkpoint).unwrap();
+        assert_eq!(receipt["checkpoint"]["ready"], true);
+        assert_eq!(receipt["checkpoint"]["original_disk_sha256"], original);
+        assert_ne!(receipt["disk_sha256"], original);
+        assert!(receipt["exit_code"].is_null());
+        assert!(
+            receipt["error"]
+                .as_str()
+                .unwrap()
+                .contains("has not been validated")
+        );
+        let mut disk =
+            Ext4::inspect_compiler_disk(Box::new(disk::Image::open(&path.join(DISK)).unwrap()))
+                .unwrap();
+        assert!(disk.lookup(2, "committed").unwrap().is_some());
+        let retained = disk.lookup(2, "retained").unwrap().unwrap();
+        let mut bytes = [0; 20];
+        let size = disk.read(retained.inode, 0, &mut bytes).unwrap();
+        assert_eq!(&bytes[..size], b"original user bytes\n");
+        disk.shutdown().unwrap();
+        drop(disk);
+        drop(lease);
+        assert!(workspace.previous_outputs(&checkpoint, false).is_err());
+        assert!(workspace.previous_outputs(&checkpoint, true).is_err());
+        let next = workspace.copy_disk(Some(&checkpoint), "build").unwrap();
+        assert_eq!(next.receipt["source_sha256"], receipt["disk_sha256"]);
+        assert_eq!(next.receipt["previous"], checkpoint);
+        println!(
+            "Retained checkpoint replay fixture: {}",
+            workspace.path.display()
+        );
+    }
+
+    #[test]
+    #[ignore = "requires supported e2fsprogs; retains a rejected synthetic disk fixture"]
+    fn checkpoint_rejects_corrupt_disk_without_repairing_original() {
+        let (_temp, mut workspace) = fixture();
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/m18-checkpoint-host");
+        fs::create_dir_all(&base).unwrap();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        workspace.path = base.join(format!("run-{stamp}"));
+        fs::create_dir(&workspace.path).unwrap();
+        let (source, start) = interrupted(&workspace, "attempt-1");
+        File::create_new(source.join(DISK))
+            .unwrap()
+            .set_len(1 << 30)
+            .unwrap();
+        m18_attempt::publish(&source.join("attempt.start.json"), &start).unwrap();
+        let original = digest(&source.join(DISK)).unwrap();
+        assert!(
+            workspace
+                .checkpoint("attempt-1")
+                .unwrap_err()
+                .to_string()
+                .contains("Private checkpoint journal failed")
+        );
+        assert_eq!(digest(&source.join(DISK)).unwrap(), original);
+        let failed = fs::read_dir(&workspace.path)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.file_name().unwrap() != "attempt-1" && p.join("attempt.json").exists())
+            .unwrap();
+        let receipt = record(&failed.join("attempt.json")).unwrap();
+        assert_eq!(receipt["checkpoint"]["ready"], false);
+        assert!(
+            receipt["error"]
+                .as_str()
+                .unwrap()
+                .contains("journal failed")
+        );
+        assert!(
+            workspace
+                .receipt(failed.file_name().unwrap().to_str().unwrap())
+                .is_err()
+        );
+        assert!(failed.join("checkpoint-journal.stderr.log").exists());
+        println!(
+            "Retained rejected checkpoint fixture: {}",
+            workspace.path.display()
+        );
     }
 }

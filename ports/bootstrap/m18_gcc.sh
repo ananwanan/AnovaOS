@@ -1,7 +1,7 @@
 #!/bootstrap/sh
 # SPDX-License-Identifier: Apache-2.0
 # Build three GCC/G++ toolsets in fresh guest object trees, retain the previous
-# stages and publish only after the selected drivers build and run both consumers.
+# stages only after validating their source bytes, then publish after both consumers run.
 set -eu
 root=/persist/m18
 src=$root/gcc-source
@@ -42,6 +42,10 @@ publish() {
     cmp -s "$2" "$3.next" || fail "copy of $2"
     /bin/m18-guard publish "$3.next" "$3"
 }
+
+# Validate the actual staged source and arithmetic files before any sealed stage is reused.
+# Hashing INPUTS.json alone does not detect a changed file on a retained guest disk.
+sha256sum -c gcc-inputs.sha256 > /dev/null || fail 'source or arithmetic inputs changed'
 
 # A stable CC/CXX path keeps stage-specific paths out of configargs.h. Build the
 # launcher with the inherited guest compiler before invoking any release scripts.
@@ -114,7 +118,8 @@ execute() {
 
 inputs() {
     printf 'stage=%s\ncompiler=%s\nCC=%s\nCXX=%s\n' "$stage" "$previous" "$CC" "$CXX"
-    sha256sum gcc-source/INPUTS.json gcc-math/INPUTS.json m18_gcc.sh m18_gcc_driver.c \
+    sha256sum gcc-inputs.sha256 gcc-source/INPUTS.json gcc-math/INPUTS.json \
+        m18_gcc.sh m18_gcc_driver.c \
         stage1.c stage1.cpp gcc-out/bin/gcc gcc-out/bin/g++
     if test "$previous" = seed; then
         sha256sum /tc/bin/gcc /tc/bin/g++

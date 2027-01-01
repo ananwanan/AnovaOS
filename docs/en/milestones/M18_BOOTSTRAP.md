@@ -150,7 +150,10 @@ its own C and C++ frontends and collect2, uses immutable M11 assembler and linke
 aliases, and builds and runs both consumers. The last two generations must match
 on the drivers, frontends, collect2, specs and both applications. An incomplete
 object tree is preserved and rebuilt. Only sealed stages with matching inputs and
-outputs may be reused. This profile covers the compiler, with target libraries inherited.
+outputs may be reused. Before any stage is reused, the guest checks every selected GCC source
+and arithmetic-library file against the prepared checksum list, including both inventories.
+The list identity is part of each stage receipt. Changed or missing inputs fail without
+replacing retained outputs. This profile covers the compiler, with target libraries inherited.
 
 Host CMake and Ninja configure and order the LLVM graph. Guest TableGen and the
 guest toolchain produce the X86 archives and LLD. Each checkpoint covers an ordered
@@ -177,6 +180,12 @@ rejections and interrupts a publisher after a synced 4 KiB prefix. It checks the
 per-file limit and a conflicting destination directory. A second boot resumes the
 copy and uses the retained tools. Each recovery boot has a one-hour limit. The host
 compares both stopped inventories to the original. These profiles await execution.
+
+Interrupted host attempts have a separate `checkpoint RUN ATTEMPT` admission path. Durable
+start metadata identifies the prepared workspace before boot; a lock inherited by QEMU prevents
+checkpointing a live writer. The host preserves the original disk, replays only the journal on a
+private copy and records a failed/unvalidated checkpoint for later `run`. It cannot count as a
+clean comparison or successful compiler result. See [commands](../guides/DEVELOPMENT.md).
 
 ## Guest construction of the boot image
 

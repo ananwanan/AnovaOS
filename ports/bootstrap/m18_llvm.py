@@ -4,7 +4,7 @@
 
 import hashlib
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import tarfile
 import tempfile
 

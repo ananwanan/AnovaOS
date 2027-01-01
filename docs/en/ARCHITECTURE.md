@@ -776,7 +776,17 @@ result available. Fixed build recipe v1 reuses PTY-family lifecycle and stages
 publication through bounded copies to a checked persistent rename. See the
 [desktop contract](milestones/M17_WORKFLOW.md).
 
+Linux scalar regular-file reads and writes use the same page-bounded 16 KiB loop. User
+bytes are checked and copied before each write; later faults retain earlier completed bytes
+and their shared offset. Pipe/native bounds and file capacities remain independent.
+
 ## M18 reconstruction boundary
+
+Host attempt identity is published before QEMU starts, and session progress and final receipts
+are separate records. The runner's file lock is inherited by QEMU through an explicit fdset, so
+killing the host runner cannot make a live guest disk eligible for checkpointing. Checkpointing
+keeps the source and its diagnostics intact, repairs only the journal of a private copy and
+records an unvalidated predecessor. This ownership boundary adds no guest ABI or kernel limits.
 
 The boot and filesystem contracts remain shared. The opt-in GCC profile places the pinned
 Linux-musl BusyBox applets and arithmetic development inputs outside inherited `/tc` and uses

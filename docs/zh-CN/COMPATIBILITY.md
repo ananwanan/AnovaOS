@@ -232,8 +232,9 @@ Linux `execve` 每个参数或环境字符串接受最多 12,287 数据字节。
 Linux `mkdir` 接受末尾斜线，解析到已有的 `.`、`..` 或根目录时返回 `EEXIST`。前缀缺失或
 不是目录时，仍分别返回 `ENOENT` 和 `ENOTDIR`。
 
-Linux 普通文件的标量 `read` 通过逐页受检复制，每次可读取最多 16 KiB。到达 EOF 时返回可读前缀。
-后续页面无效时返回已完成的字节数，并按该字节数推进共享偏移。
+Linux 普通文件的标量 `read` 和 `write` 通过逐页受检复制，每次最多传输 16 KiB。EOF、后端
+短传输或后续故障返回已完成的前缀，并仅按该字节数推进共享偏移。首个页面无效时返回 `EFAULT`，
+不改变文件字节或偏移。原生标量 I/O 和 Linux 字节流保留既有 4 KiB 单次传输限制，文件容量不变。
 
 只含 `.tbss` 的 Linux ELF TLS 模板仍受文件和已映射内存范围检查。模板含已初始化的文件字节时，
 其 TLS 文件偏移须与虚拟地址对应。[ELF gABI TLS](https://gabi.xinuos.com/elf/07-pheader.html#thread-local-storage)

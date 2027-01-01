@@ -298,6 +298,8 @@ pub fn assess(log: &str, code: Option<i32>, timed_out: bool) -> Result<(), Failu
         "[M9:RECLAIM] image=/bin/linux-threads frames_restored=true heap_restored=true tasks=0 descriptors=0",
         "[M9:RECLAIM] image=/bin/linux-dynamic frames_restored=true heap_restored=true tasks=0 descriptors=0",
         "[M9:RECLAIM] image=/bin/linux-pie frames_restored=true heap_restored=true tasks=0 descriptors=0",
+        "[LINUX:READ] regular=9115 cap=16384 eof=true partial=8179 offset=true",
+        "[LINUX:WRITE] regular=8192,9115 cap=16384 fault=unchanged partial=8179 quota=4096,ENOSPC pipe=4096 offset=true",
         "[LINUX:BOUNDARY] page_end=true vector_fault=true writev_partial=true empty_random=true",
         "[LINUX:MEMORY] partial_oom=rolled_back overlap=retained frames_restored=true heap_restored=true",
         "[LINUX:PROBE] errno=true mmap=true TLS=true fork=true wait=true exec=true env=true CLOEXEC=true SIGPIPE=true random=true sleep=true",
@@ -563,6 +565,8 @@ mod tests {
         runtime_markers!(),
         runtime_markers!(),
         "[M9:DYNAMIC] interpreter=true shared_library=true dlopen=true dynamic_TLS=true missing_library=true\n[M9:MISSING-LIB] Error loading shared library /lib/missing-m9.so: No such file or directory\n[LINUX:INTERPRETER] path=/lib/missing-m9-loader.so errno=-2\n[M9:OOM] shared_metadata=true fork=rolled_back exec=retained spawn=rolled_back frames_restored=true heap_restored=true\n[M9:RECLAIM] image=/bin/linux-threads frames_restored=true heap_restored=true tasks=0 descriptors=0\n[M9:RECLAIM] image=/bin/linux-dynamic frames_restored=true heap_restored=true tasks=0 descriptors=0\n[M9:RECLAIM] image=/bin/linux-pie frames_restored=true heap_restored=true tasks=0 descriptors=0\n",
+        "[LINUX:READ] regular=9115 cap=16384 eof=true partial=8179 offset=true\n",
+        "[LINUX:WRITE] regular=8192,9115 cap=16384 fault=unchanged partial=8179 quota=4096,ENOSPC pipe=4096 offset=true\n",
         "[LINUX:BOUNDARY] page_end=true vector_fault=true writev_partial=true empty_random=true\n",
         "[LINUX:MEMORY] partial_oom=rolled_back overlap=retained frames_restored=true heap_restored=true\n[LINUX:PROBE] errno=true mmap=true TLS=true fork=true wait=true exec=true env=true CLOEXEC=true SIGPIPE=true random=true sleep=true\n[LINUX:MUSL] TLS=true malloc=true errno=true file=true\n[LINUX:BUSYBOX] applet=echo passed=true\n[LINUX:BUSYBOX] applet=ls passed=true\n[LINUX:BUSYBOX] applet=cat passed=true\n[LINUX:SHELL] bytes=12 redirection=true verified=true\n[LINUX:SHELL] bytes=5000 redirection=true verified=true\nM8-status-1\n",
         "[BOOT:ENTRY]\n[BOOT:PROTOCOL]\n[BOOT:MEMORY]\n[CPU:PAGING]\n[CPU:TABLES]\n[TRAP:BREAKPOINT] saved_if=0 return=iretq\n[CPU:ACPI]\n[CPU:IOAPIC]\n[CPU:APIC]\n[MM:FRAMES]\n[MM:TABLES] boot_table_refs=0 NX=on WP=on direct_map=NX\n[MM:HEAP]\n[MM:STACK]\n[MM:TEST] mappings=256 invalid_free=rejected frame_oom=recovered map_oom=rolled_back\n[MM:ALLOC] coalesced=true fallible_oom=recovered used=0\n[MM:READY]\n[CPU:TIMER] ticks=8 monotonic_ns=80000000\n[TRAP:BREAKPOINT] saved_if=1 return=iretq\n",
@@ -612,6 +616,24 @@ mod tests {
             assess_ioapic_id_mismatch(&log, None, true),
             Err(Failure::Timeout)
         );
+    }
+
+    #[test]
+    fn scalar_io_gate_requires_read_write_fault_and_limit_evidence() {
+        assert_eq!(assess(GOOD, Some(33), false), Ok(()));
+        for marker in [
+            "[LINUX:READ]",
+            "[LINUX:WRITE]",
+            "regular=8192,9115",
+            "fault=unchanged",
+            "quota=4096,ENOSPC",
+            "pipe=4096",
+        ] {
+            assert_eq!(
+                assess(&GOOD.replacen(marker, "[REMOVED]", 1), Some(33), false),
+                Err(Failure::Markers)
+            );
+        }
     }
 
     #[test]

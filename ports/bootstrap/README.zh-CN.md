@@ -103,3 +103,10 @@ Cargo 编译未修改的上游词法库和这些依赖。运行 `python3 ports/b
 `m18_compiler` 四个 Python 模块为各自的 guest shell 脚本提供输入。`m18_recover.sh`
 在独立副本上触发失败并复用工具。预算、继承项和尚未执行的 `repeat`、`compare`、
 `recover` 命令见[构建约定](../../docs/zh-CN/milestones/M18_BOOTSTRAP.md)。
+
+新尝试在启动前持久化身份。宿主中断运行停止后，
+`cargo xtask m18-build checkpoint RUN ATTEMPT` 创建供续建使用的独立受检盘副本，不会将构建
+标为验收通过。请保留原盘、启动/进度记录、锁文件和日志。新建 GCC 工作区生成
+`gcc-inputs.sha256`，在阶段复用前检查真实 guest 输入；旧工作区需重新准备以启用该检查。
+`python3 ports/bootstrap/test_m18_gcc.py` 和 `python3 ports/bootstrap/test_m18_llvm.py`
+验证输入变更、全新/缓存准备及源码准备发布失败时的保留行为。

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# Assemble authenticated inputs for three independent GCC all-gcc build trees in AnovaOS.
+# Assemble authenticated GCC inputs and a guest checksum inventory for safe staged resumption.
 """Reuse the first-stage source selector and host arithmetic recipe without staging a GCC output."""
 
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import sys
@@ -12,6 +12,31 @@ import tempfile
 import m18_arithmetic as arithmetic
 import m18_gcc_source
 from gcc_probe import ROOT, directory, regular
+
+
+def checkpoint_inputs(dest):
+    """Bind guest resume admission to actual source and arithmetic bytes, not just JSON."""
+    checksums = {}
+    for folder in ("gcc-source", "gcc-math"):
+        manifest = dest / folder / "INPUTS.json"
+        records = json.loads(regular(manifest))["files"]
+        checksums[folder + "/INPUTS.json"] = arithmetic.digest(manifest)
+        for name, record in records.items():
+            relative = PurePosixPath(name)
+            if (not m18_gcc_source.SOURCE_PATH.fullmatch(name) or relative.is_absolute()
+                    or ".." in relative.parts or relative.as_posix() != name
+                    or name in (".", "INPUTS.json")):
+                raise RuntimeError("Invalid GCC checkpoint input: " + name)
+            path = dest / folder / name
+            sha = arithmetic.digest(path)
+            if (sha != record["sha256"] or path.stat().st_size != record["bytes"]):
+                raise RuntimeError("Changed GCC checkpoint input: " + str(path))
+            checksums[folder + "/" + name] = sha
+    target = dest / "gcc-inputs.sha256"
+    with target.open("x") as out:
+        for name, sha in sorted(checksums.items()):
+            out.write(f"{sha}  {name}\n")
+    return arithmetic.digest(target)
 
 
 def prepare(dest):
@@ -42,6 +67,7 @@ def prepare(dest):
         "target": arithmetic.TARGET,
         "archive": manifest["archive"],
         "source_inventory_sha256": arithmetic.digest(dest / "gcc-source/INPUTS.json"),
+        "checkpoint_inputs_sha256": checkpoint_inputs(dest),
         "source_data": manifest["source_data"],
         "host_arithmetic_sha256": arithmetic.digest(deps / "INPUTS.json"),
         "host_arithmetic": [row[3] for row in records if row[3] != arithmetic.SEED],

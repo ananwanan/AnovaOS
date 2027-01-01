@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Exercise Linux startup, checked string/vector boundaries, partial I/O, TLS and process lifetime.
+// Exercise Linux startup, checked string/vector boundaries, page-bounded scalar I/O, TLS and process lifetime.
 typedef unsigned long u64;
 static long call(u64 n,u64 a,u64 b,u64 c,u64 d,u64 e,u64 f) {
     register u64 r10 __asm__("r10")=d, r8 __asm__("r8")=e, r9 __asm__("r9")=f;
@@ -59,6 +59,77 @@ static void check_scalar_read(void)
     CHECK(C(1, 1, marker, sizeof(marker) - 1) == sizeof(marker) - 1);
 }
 
+
+static void check_written_bytes(long fd, unsigned length)
+{
+    unsigned char actual[4096];
+    for (unsigned offset = 0; offset < length;) {
+        unsigned count = length - offset;
+        if (count > sizeof(actual)) count = sizeof(actual);
+        CHECK(C(0, fd, actual, count) == count);
+        for (unsigned i = 0; i < count; ++i)
+            CHECK(actual[i] == read_pattern(offset + i));
+        offset += count;
+    }
+}
+
+static void check_scalar_write(void)
+{
+    enum { PAGE = 4096, REQUEST = 9115, LIMIT = 16384, TAIL = 311, START = 13, QUOTA = 1048576 };
+    const long readable_prefix = 2 * PAGE - START;
+    long mapping = call(9, 0, 5 * PAGE, 3, 0x22, (u64)-1, 0);
+    CHECK(mapping > 0);
+    unsigned char *buffer = (void *)mapping;
+    for (unsigned i = 0; i < LIMIT + TAIL; ++i)
+        buffer[START + i] = read_pattern(i);
+    long fd = C(2, "/tmp/scalar-write", 0x242, 0644);
+    CHECK(fd >= 0);
+    const unsigned requests[] = { 8192, REQUEST, LIMIT + TAIL };
+    for (unsigned test = 0; test < sizeof(requests) / sizeof(requests[0]); ++test) {
+        unsigned count = requests[test] < LIMIT ? requests[test] : LIMIT;
+        CHECK(C(77, fd, 0, 0) == 0 && C(8, fd, 0, 0) == 0);
+        CHECK(C(1, fd, buffer + START, requests[test]) == count);
+        CHECK(C(8, fd, 0, 1) == count && C(8, fd, 0, 2) == count);
+        CHECK(C(8, fd, 0, 0) == 0);
+        check_written_bytes(fd, count);
+        CHECK(C(0, fd, buffer, 1) == 0);
+    }
+
+    CHECK(C(77, fd, 0, 0) == 0 && C(8, fd, 0, 0) == 0);
+    CHECK(C(10, buffer + 2 * PAGE, PAGE, 0) == 0);
+    CHECK(C(1, fd, buffer + 2 * PAGE, REQUEST) == -14);
+    CHECK(C(8, fd, 0, 1) == 0 && C(8, fd, 0, 2) == 0);
+    CHECK(C(1, fd, buffer + START, REQUEST) == readable_prefix);
+    CHECK(C(8, fd, 0, 1) == readable_prefix && C(8, fd, 0, 2) == readable_prefix);
+    CHECK(C(1, fd, buffer + 2 * PAGE, REQUEST) == -14);
+    CHECK(C(8, fd, 0, 1) == readable_prefix);
+    CHECK(C(8, fd, 0, 0) == 0);
+    check_written_bytes(fd, (unsigned)readable_prefix);
+    CHECK(C(10, buffer + 2 * PAGE, PAGE, 3) == 0);
+
+    for (unsigned i = 0; i < 2 * PAGE; ++i)
+        buffer[i] = read_pattern(i);
+    CHECK(C(77, fd, 0, 0) == 0 && C(8, fd, QUOTA - PAGE, 0) == QUOTA - PAGE);
+    CHECK(C(1, fd, buffer, 2 * PAGE) == PAGE);
+    CHECK(C(8, fd, 0, 1) == QUOTA && C(8, fd, 0, 2) == QUOTA);
+    CHECK(C(1, fd, buffer, 2 * PAGE) == -28);
+    CHECK(C(8, fd, 0, 1) == QUOTA);
+    CHECK(C(8, fd, QUOTA - PAGE, 0) == QUOTA - PAGE);
+    check_written_bytes(fd, PAGE);
+    CHECK(C(3, fd, 0, 0) == 0 && C(87, "/tmp/scalar-write", 0, 0) == 0);
+
+    unsigned fds[2];
+    CHECK(C(22, fds, 0, 0) == 0);
+    CHECK(C(1, fds[1], buffer, 2 * PAGE) == PAGE);
+    CHECK(C(0, fds[0], buffer + PAGE, 2 * PAGE) == PAGE);
+    for (unsigned i = 0; i < PAGE; ++i)
+        CHECK(buffer[PAGE + i] == read_pattern(i));
+    CHECK(C(3, fds[0], 0, 0) == 0 && C(3, fds[1], 0, 0) == 0);
+    CHECK(C(11, mapping, 5 * PAGE, 0) == 0);
+    static const char marker[] = "[LINUX:WRITE] regular=8192,9115 cap=16384 fault=unchanged partial=8179 quota=4096,ENOSPC pipe=4096 offset=true\n";
+    CHECK(C(1, 1, marker, sizeof(marker) - 1) == sizeof(marker) - 1);
+}
+
 void probe_main(u64 *stack) {
     u64 argc=*stack;
     char **argv=(void*)(stack+1), **env=argv+argc+1;
@@ -86,6 +157,7 @@ void probe_main(u64 *stack) {
     CHECK(C(1,1,1,1)==-14);
     CHECK(C(2,"/missing",0,0)==-2);
     check_scalar_read();
+    check_scalar_write();
     long p=call(9,0,8192,3,0x22,(u64)-1,0);
     CHECK(p>0);
     volatile char *mem=(void*)p;

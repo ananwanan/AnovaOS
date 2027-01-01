@@ -11,6 +11,13 @@ Host-side compiler tooling now scans UART logs incrementally and streams selecte
 archive members with bounded metadata retention. Regression results and measured limits
 are recorded in [M18.4 validation](docs/en/validation/M18.4.md#host-tooling-optimization-2027-01-01).
 
+Interrupted compiler runs can be checkpointed with `cargo xtask m18-build checkpoint RUN ATTEMPT`
+once their runner and VM have stopped. New GCC workspaces verify actual source and arithmetic
+input bytes before reusing stages. See the [recovery commands](docs/en/guides/DEVELOPMENT.md).
+
+Linux regular-file scalar writes now use the same bounded 16 KiB transfer path as reads,
+allowing binutils archive copies to complete. See [compatibility bounds](docs/en/COMPATIBILITY.md).
+
 Daily development is based on **`dev`**, and pull requests target it; `main` holds accepted stable
 snapshots. Repository: [ananwanan/AnovaOS](https://github.com/ananwanan/AnovaOS).
 

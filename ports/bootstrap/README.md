@@ -133,3 +133,11 @@ Keep the seed, source inventory, attempt receipts, logs and exported outputs tog
 guest shell scripts. `m18_recover.sh` drives failure and reuse on a private copy.
 See the [build contract](../../docs/en/milestones/M18_BOOTSTRAP.md) for budgets,
 inheritance and the unexecuted `repeat`, `compare` and `recover` commands.
+
+New attempts persist their identity before boot. After an interrupted host run has stopped,
+`cargo xtask m18-build checkpoint RUN ATTEMPT` creates a separate, checked disk copy for
+resumption without accepting the build. Retain the original disk, start/progress records,
+lock file and logs. Fresh GCC preparation writes `gcc-inputs.sha256` for actual guest input
+validation before stage reuse. Re-prepare old workspaces to include that check.
+`python3 ports/bootstrap/test_m18_gcc.py` and `python3 ports/bootstrap/test_m18_llvm.py`
+exercise input changes, fresh/cached preparation and failed source-preparation publication retention.

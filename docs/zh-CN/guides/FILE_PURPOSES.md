@@ -254,7 +254,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `kernel/src/task/bootstrap.rs` | 无需分配或公共 ABI，采样每个 scheduler 实例的页、堆、任务、描述符及 namespace 占用。 |
 | `kernel/src/task/diagnostics.rs` | 安全复制有界用户 frame-pointer 链，报告捕获异常寄存器和资源。 |
 | `kernel/src/task/linux.rs` | 分派有界 Linux 调用并选择 Linux 字节流容量，委派内存、线程、信号及 terminal 布局。 |
-| `kernel/src/task/linux/io.rs` | 执行有界普通文件读取和向量 I/O，后续缓冲异常时保留已完成字节数。 |
+| `kernel/src/task/linux/io.rs` | 执行有界普通文件读写和向量 I/O，后续缓冲异常时保留已完成字节数。 |
 | `kernel/src/task/linux/memory.rs` | 转换有界 mmap/brk/munmap/mprotect、真实 PROT_NONE/W^X、私有文件 backing 和共享匿名页。 |
 | `kernel/src/task/linux/select.rs` | 实现 checked select 描述符集合、真实 readiness、有限等待、剩余时间及可中断阻塞。 |
 | `kernel/src/task/linux/signals.rs` | 转换 signal actions/masks/addressing，构造 AMD64 用户帧并导入 checked sigreturn 状态。 |
@@ -400,7 +400,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `user/linux/network.c` | 在真实 Ring 3 中探测 TCP/UDP/DNS、超时、指针、信号及描述符复用。 |
 | `user/linux/pkg.c` | 安装并检查原生包，验证哈希、ABI 和许可证，维护持久交替提交状态。 |
 | `user/linux/probe.S` | 按 SysV 对齐将真实 Linux 启动栈传给 freestanding ABI 探针。 |
-| `user/linux/probe.c` | 验证 Linux 栈、errno、内存、TLS、fork/exec/env/wait、CLOEXEC、SIGPIPE、随机数和 sleep。 |
+| `user/linux/probe.c` | 验证 Linux 启动、标量/向量 I/O 边界、文件配额、管道、内存、TLS 和进程生命周期。 |
 | `user/linux/rust.c` | 配置离线 Rust/Cargo 执行，以及隔离的 guest sysroot 和链接器。 |
 | `user/linux/shared.c` | 提供已初始化的共享对象 TLS，用于启动链接及工作线程存在之后的 dlopen 验证。 |
 | `user/linux/tls.c` | 在强制验证 CA、域名和日期的条件下获取有界 HTTPS 内容，并检查负例的精确失败原因。 |
@@ -600,12 +600,14 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `xtask/src/m18_stage0.rs` | 驱动双盘 stage0 词法库门禁以及独立的 Cargo 平台库构建和重启后重新链接。 |
 | `tests/guest/m18/platform.sh` | 离线构建 serde 和 cargo-platform，在 guest ext4 工作盘链接并复用调用程序。 |
 | `xtask/src/m18_build.rs` | 准备和运行编译器工作盘副本，将构建记录绑定到输入，支持续建、重复构建、比较和恢复。 |
+| `xtask/src/m18_attempt.rs` | 保存持久化构建身份与 QEMU 继承锁，支持宿主中断后的检查点。 |
 | `xtask/src/m18_artifacts.rs` | 从停机盘流式导出产物，核对格式、身份和恢复后的内容。 |
 | `xtask/src/m18_component.rs` | 保留解码库、词法库和平台库发布中断与恢复的工作盘和记录。 |
 | `user/linux/m18_guard.c` | 同步并发布候选文件，中断复制并从核验过的前缀续写。 |
 | `ports/bootstrap/m18_recover.sh` | 触发各组件对应的失败并在重启后复用保留的工具。 |
 | `ports/bootstrap/m18_gcc.py` | 选择 GCC 发行文件、算术库以及 guest 启动器和调用示例源码。 |
 | `ports/bootstrap/m18_gcc.sh` | 构建并发布三代 GCC，比较 stage2 和 stage3 的产物。 |
+| `ports/bootstrap/test_m18_gcc.py` | 拒绝变化或缺失的 GCC 检查点输入，并保留已有产物。 |
 | `ports/bootstrap/m18_gcc_driver.c` | 选择 guest GCC/G++ 代次并配合 M11 sysroot 和 binutils 启动。 |
 | `ports/bootstrap/m18_build.py` | 为工作盘准备所选 M18 编译器配置、继承工具和源码输入。 |
 | `ports/bootstrap/m18_compiler.py` | 准备 Rust 引导工具、标准库及编译器源码和所需的离线依赖。 |
@@ -614,6 +616,7 @@ LICENSE/NOTICE 与上游许可原样保留。Markdown 在开头使用英文用�
 | `ports/bootstrap/m18_backend.sh` | 在 guest 内执行 LLVM 构建步骤，保留进度供接续构建使用。 |
 | `ports/bootstrap/m18_cargo.py` | 准备 Cargo 锁定的工作区、vendor 目录和 guest OpenSSL 构建图。 |
 | `ports/bootstrap/m18_cargo.sh` | 在 guest 内离线构建 Cargo，保留诊断并发布可执行文件。 |
+| `ports/bootstrap/test_m18_llvm.py` | 验证 LLVM 全新准备、缓存复用及失败输入保留。 |
 | `ports/bootstrap/m18_llvm.py` | 验证发行归档并选取审计过的独立 demangle 源码。 |
 | `tests/guest/m18/llvm_demangle.cpp` | 使用 guest 构建的 demangle 归档检查选定符号类别及无效名称。 |
 | `tests/guest/m18/llvm_demangle.sh` | 编译上游 demangle 源码，链接并运行夹具，保留原始失败。 |

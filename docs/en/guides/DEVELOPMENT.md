@@ -826,10 +826,34 @@ outputs and files beyond the declared size. The shared disk-session runner scans
 UART bytes plus a possible split-marker suffix; complete status lines and full diagnostic
 logs remain required. See [host regression and measurements](../validation/M18.4.md#host-tooling-optimization-2027-01-01).
 
-Resumption requires a stopped attempt with a completed `attempt.json` receipt and matching
-disk digest. A host process terminated before `finish()` writes that receipt is not currently
-resumable through this command. Retain that disk for separate inspection; do not manufacture
-a receipt or treat an unverified interrupted disk as an accepted build.
+Ordinary resumption requires a stopped attempt with a completed `attempt.json` and matching
+disk digest. New attempts also save an immutable `attempt.start.json` before boot and a
+per-session `attempt.progress.json`. Keep these files and `attempt.lock` with the disk.
+The runner and QEMU share an OS file lock until the attempt ends and QEMU exits.
+
+If the host terminates before publishing the final receipt, run:
+
+```sh
+cargo xtask m18-build checkpoint run-N attempt-M
+cargo xtask m18-build run run-N attempt-NEW
+```
+
+Use the new attempt ID printed by `checkpoint`. It rejects active attempts, changed workspace
+identity, completed attempts and old attempts without a start record. It copies the original
+disk, replays only its ext4 journal on the private copy and requires a read-only filesystem
+check. The source disk and logs remain untouched. The new receipt retains the before/after
+hashes and filesystem diagnostics. A ready checkpoint can resume a build, but remains an
+interrupted, unvalidated result and cannot become a successful comparison/recovery baseline.
+Failed checkpoints are retained and cannot resume. A checkpoint interrupted during copying or
+filesystem checks is also ineligible; rerun `checkpoint` from the original interrupted build.
+This handles host process interruption;
+it does not establish arbitrary host-storage or guest compiler recovery.
+
+Fresh GCC preparation also emits `gcc-inputs.sha256`. The guest verifies every selected source
+and arithmetic input, including both JSON inventories, once before any stage reuse. The checksum
+list identity is included in each stage's inputs. Missing or changed files reject the attempt
+without replacing prior outputs. Prepare a new run to obtain this check; existing prepared
+images retain their original scripts and identities.
 
 ### Component publication recovery
 

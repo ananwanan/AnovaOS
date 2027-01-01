@@ -488,7 +488,8 @@ M17.1 已本地验收：三语言窗口/输入、配额/任务/FD 复用、真�
   构建、提取字节、真实启动身份、取消、发布失败和存储恢复全部通过。[证据](validation/M18.3.md)
 - [ ] M18.4：在干净工作空间重复已验收组件构建，验证失败/重启恢复，保留旧工具、旧内核及
   所有观察到的产物差异。基础镜像、`LLVMDemangle` 和 `rustc_lexer` 各自通过了声明的重复构建和恢复检查。
-  `repeat`、`compare`、`recover` 和组件的 `--recovery` 新路径待执行。[证据](validation/M18.4.md)
+  LLVM 发布 `--recovery` 已通过六次启动及精确字节保留检查。完整编译器的 `repeat`、`compare`、
+  `recover` 以及词法库/平台库发布恢复仍待执行。[证据](validation/M18.4.md)
 
 M18.3 可使用现有 guest 编译器，不必等待 M18.1/M18.2。仍不可行的编译器路线保留评估与
 阻塞项，不将构建标记为通过。参见 [M15 GCC](milestones/M15_GCC.md)、

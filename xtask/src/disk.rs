@@ -2,6 +2,7 @@
 //! Create bounded ext2 images, size Linux development inode tables and verify real reboot data.
 //! Every writable image stays below build/; existing images are never implicitly formatted.
 //! UART sessions scan new output incrementally while retaining the complete diagnostic log.
+//! Optional compiler leases remain held by QEMU when its host runner exits unexpectedly.
 use super::*;
 use anova_storage::{BlockDevice, SECTOR, check_range, ext2::Ext2};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -434,6 +435,26 @@ pub(super) fn session_observed(
     seconds: u64,
     network: bool,
 ) -> Result<Vec<u128>> {
+    session_observed_leased(
+        root, iso, disk, name, readonly, fault, exchanges, poweroff, seconds, network, None,
+    )
+}
+
+/// Keep compiler-attempt ownership alive in QEMU even when its host runner is killed.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn session_observed_leased(
+    root: &Path,
+    iso: &Path,
+    disk: &Path,
+    name: &str,
+    readonly: bool,
+    fault: Option<&str>,
+    exchanges: &[(&str, &[u8])],
+    poweroff: bool,
+    seconds: u64,
+    network: bool,
+    lease: Option<&m18_attempt::Lease>,
+) -> Result<Vec<u128>> {
     let logs = directory(root, "logs")?;
     let serial = logs.join(format!("{name}.serial.log"));
     let diagnostic = logs.join(format!("{name}.qemu.log"));
@@ -451,6 +472,9 @@ pub(super) fn session_observed(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(File::create(&diagnostic)?);
+    if let Some(lease) = lease {
+        lease.inherit(&mut cmd)?;
+    }
     println!("Running {name}: {cmd:?}");
     let mut guest = Guest(cmd.spawn()?);
     let mut output = transcript::Transcript::capture(
